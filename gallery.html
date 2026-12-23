@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" data-gallery-theme="daylight">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Villaflor Museum of Design — Permanent Graphic Collection</title>
+  <meta name="description" content="Curated fine-art exhibition gallery showcasing 43 graphic design works, event identities, pubmats, and visual systems by James G. Villaflor." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/styles/gallery.css" />
+</head>
+<body>
+  <!-- Warm Light Arrival Fade Overlay -->
+  <div id="portal-arrival" class="portal-arrival" aria-hidden="true"></div>
+
+  <!-- Sticky Architectural Masthead -->
+  <header class="museum-topbar">
+    <div class="topbar-inner">
+      <a class="exit-link" href="./index.html?from=museum" aria-label="Exit museum and return to 3D Studio Park">
+        <span aria-hidden="true">←</span>
+        <span class="exit-label-desktop">3D Studio Park</span>
+        <span class="exit-label-mobile">Park</span>
+      </a>
+
+      <a class="museum-masthead" href="#top" aria-label="Villaflor Museum of Design home">
+        <span class="masthead-wordmark">VILLAFLOR</span>
+        <span class="masthead-sub">Museum of Design</span>
+      </a>
+
+      <div class="topbar-actions">
+        <button type="button" class="wing-toggle" id="theme-toggle" aria-pressed="false" title="Switch Daylight / Nocturne gallery lighting">
+          <span id="theme-toggle-label">Nocturne Wing</span>
+        </button>
+        <span class="collection-count" id="collection-badge">43 Works</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="museum-main" id="top">
+    <!-- Open Editorial Exhibition Header (sits directly on gallery wall) -->
+    <section class="exhibition-hero" aria-labelledby="exhibition-title">
+      <div class="hero-copy">
+        <p class="hero-eyebrow">Permanent Collection &middot; 2024&ndash;2026</p>
+        <h1 id="exhibition-title" class="hero-title">
+          Curated Graphic Works <em>&amp;</em> Visual Systems
+        </h1>
+        <p class="hero-desc">
+          Forty-three visually verified works spanning flagship convention identities, civic campaigns, educational outreach, and editorial print&mdash;assembled across Batangas State University, the Association of DOST-SEI Scholars, CURSOR, and partner communities.
+        </p>
+      </div>
+
+      <dl class="curatorial-ledger" aria-label="Exhibition dossier">
+        <div class="ledger-row">
+          <dt>Curator</dt>
+          <dd>James G. Villaflor</dd>
+        </div>
+        <div class="ledger-row">
+          <dt>Origin</dt>
+          <dd>Lipa City, Batangas, PH</dd>
+        </div>
+        <div class="ledger-row">
+          <dt>Catalog</dt>
+          <dd>43 Archived Plates</dd>
+        </div>
+        <div class="ledger-row">
+          <dt>Wings</dt>
+          <dd id="ledger-wings">Identity &middot; Pubmats &middot; Merch &middot; Tech</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- Whisper-Quiet Architectural Filter & Index Bar -->
+    <section class="toolbar" aria-label="Exhibition index and filters">
+      <div class="wing-tabs" role="tablist" aria-label="Filter gallery wings" id="wing-tabs"></div>
+
+      <div class="toolbar-controls">
+        <div class="field-group field-group--search">
+          <label for="gallery-search">Search Catalog</label>
+          <input type="search" id="gallery-search" class="rule-input" placeholder="Title, event, organization, or year…" autocomplete="off" />
+        </div>
+
+        <div class="field-group">
+          <label for="year-filter">Year</label>
+          <select id="year-filter" class="rule-select">
+            <option value="all">All Years</option>
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="sort-filter">Sequence</label>
+          <select id="sort-filter" class="rule-select">
+            <option value="curated">Curated</option>
+            <option value="newest">Newest First</option>
+            <option value="title">Alphabetical</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="results-count" id="results-count" role="status" aria-live="polite">Showing 43 of 43 cataloged works</p>
+    </section>
+
+    <!-- Hall I — Curatorial Spotlight (hidden when filtered/searching) -->
+    <section class="spotlight-section" id="spotlight-section" aria-labelledby="spotlight-heading">
+      <div class="section-header">
+        <div class="section-heading-group">
+          <span class="section-roman">Hall I</span>
+          <h2 id="spotlight-heading" class="section-title">Curatorial Spotlight</h2>
+        </div>
+        <span class="section-note">Eight flagship works</span>
+      </div>
+      <div class="spotlight-rail" id="spotlight-rail"></div>
+    </section>
+
+    <!-- Hall II — Permanent Exhibition Wall -->
+    <section class="wall-section" aria-labelledby="wall-heading">
+      <div class="section-header">
+        <div class="section-heading-group">
+          <span class="section-roman">Hall II</span>
+          <h2 id="wall-heading" class="section-title">Permanent Exhibition Wall</h2>
+        </div>
+        <span class="section-note">Select any plate for Private Viewing Room</span>
+      </div>
+      <div class="museum-grid" id="gallery-grid"></div>
+
+      <div class="empty-wing" id="empty-state" hidden>
+        <p class="empty-roman">No Plates Found</p>
+        <h3>Your current filter returned no works in the archive.</h3>
+        <p class="empty-desc">Clear the search query or restore all wings to view the complete 43-piece collection.</p>
+        <button type="button" class="btn-editorial-primary" id="clear-filters-btn">Restore Full Collection</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="museum-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="footer-wordmark">VILLAFLOR</span>
+        <span class="footer-caption">Permanent Graphic Collection &middot; James G. Villaflor</span>
+      </div>
+      <a class="footer-return" href="./index.html?from=museum">Return to 3D Studio Park &rarr;</a>
+    </div>
+  </footer>
+
+  <!-- Private Viewing Room Lightbox Modal -->
+  <div id="viewing-modal" class="viewing-backdrop" role="dialog" aria-modal="true" aria-labelledby="viewing-title" hidden>
+    <div class="viewing-dialog">
+      <div class="viewing-header">
+        <div class="viewing-heading-group">
+          <p class="viewing-catalog" id="viewing-catalog">CAT. 01 &middot; 1 / 43</p>
+          <h2 id="viewing-title" class="viewing-title">Artwork Title</h2>
+        </div>
+        <div class="viewing-header-actions">
+          <button type="button" class="header-action-btn" id="zoom-toggle" aria-pressed="false" title="Toggle 2× inspection zoom">Zoom 2&times;</button>
+          <button type="button" class="header-action-btn header-action-btn--close" id="close-viewing" aria-label="Close private viewing room">&times;</button>
+        </div>
+      </div>
+
+      <div class="viewing-body">
+        <div class="viewing-stage" id="viewing-stage">
+          <button type="button" class="viewing-matte-btn" id="viewing-matte-btn" aria-label="Toggle zoom on artwork">
+            <img id="viewing-img" src="" alt="" />
+          </button>
+        </div>
+
+        <aside class="viewing-placard" aria-label="Curatorial monograph">
+          <p class="placard-tag" id="viewing-tag">Tag</p>
+          <p class="placard-event" id="viewing-event">Event</p>
+
+          <dl class="placard-meta">
+            <div><dt>Institution</dt><dd id="viewing-org">&mdash;</dd></div>
+            <div><dt>Wing</dt><dd id="viewing-category">&mdash;</dd></div>
+            <div><dt>Role</dt><dd id="viewing-role">&mdash;</dd></div>
+            <div><dt>Year</dt><dd id="viewing-year">&mdash;</dd></div>
+          </dl>
+
+          <p class="placard-desc" id="viewing-desc"></p>
+
+          <div class="viewing-nav">
+            <button type="button" class="btn-editorial-secondary" id="prev-work">&larr; Previous</button>
+            <button type="button" class="btn-editorial-primary" id="next-work">Next Plate &rarr;</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/gallery.js"></script>
+</body>
+</html>

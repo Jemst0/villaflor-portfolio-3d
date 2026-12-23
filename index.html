@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Villaflor Studio 3D — Drive Through James G. Villaflor's Portfolio</title>
+  <meta name="description" content="Interactive 3D driving portfolio for James G. Villaflor: Visual Designer, Creative Lead, and Computer Engineering student. Drive through 43 verified graphic design works, leadership impact, and a physics playground." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <a class="skip-btn" id="skip-to-archive" href="./gallery.html">
+    Enter Museum Gallery (43 Works)
+  </a>
+
+  <canvas id="webgl-canvas" aria-label="Interactive 3D driving portfolio world for Villaflor Studio"></canvas>
+
+  <!-- Loading Screen -->
+  <div id="loader" class="loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <div class="loader-mark" aria-hidden="true">JV</div>
+      <h1 class="loader-title">Villaflor Studio 3D</h1>
+      <p class="loader-sub">JAMES G. VILLAFLOR // INTERACTIVE PLAYGROUND</p>
+      <div class="loader-track" aria-hidden="true">
+        <div id="loader-bar" class="loader-bar"></div>
+      </div>
+      <p id="loader-status" class="loader-status">Starting engine and laying studio floor…</p>
+    </div>
+  </div>
+
+  <!-- WebGL Error Fallback -->
+  <section id="webgl-fallback" class="fallback-screen" hidden aria-labelledby="fallback-title">
+    <div class="fallback-card">
+      <h2 id="fallback-title" class="loader-title">3D View Couldn't Start</h2>
+      <p class="loader-sub">Your browser or graphics driver blocked WebGL. You can retry or jump straight into all 43 verified design works.</p>
+      <div class="fallback-actions">
+        <button type="button" class="btn-primary" id="fallback-archive-btn">Browse All 43 Works</button>
+        <button type="button" class="btn-secondary" id="fallback-retry-btn">Retry 3D World</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top HUD Header -->
+  <header class="hud-header" aria-label="Portfolio navigation and controls">
+    <div class="hud-left">
+      <button type="button" class="brand-pill" data-warp="spawn" title="Return to Spawn Plaza">
+        <span class="brand-monogram" aria-hidden="true">JV</span>
+        <span class="brand-text">
+          <span class="brand-name">VILLAFLOR STUDIO</span>
+          <span class="brand-sub">3D PORTFOLIO // 2026</span>
+        </span>
+      </button>
+
+      <nav class="zone-nav" aria-label="World zones quick warp">
+        <button type="button" class="zone-pill is-active" data-warp="spawn">Spawn</button>
+        <button type="button" class="zone-pill" data-warp="museum">Museum</button>
+        <button type="button" class="zone-pill" data-warp="lab">Lab</button>
+        <button type="button" class="zone-pill" data-warp="playground">Playground</button>
+        <button type="button" class="zone-pill" data-warp="track">Track</button>
+        <button type="button" class="zone-pill" data-warp="impact">Impact</button>
+        <button type="button" class="zone-pill" data-warp="contact">Contact</button>
+      </nav>
+    </div>
+
+    <div class="hud-right">
+      <button type="button" class="btn-icon" id="btn-audio" aria-pressed="false" title="Toggle engine & SFX audio" aria-label="Toggle audio">
+        <span id="audio-icon" aria-hidden="true">SFX</span>
+      </button>
+      <button type="button" class="btn-icon" id="btn-camera" aria-pressed="false" title="Switch Follow / Wide camera" aria-label="Toggle camera mode">
+        <span id="camera-label" aria-hidden="true">CAM</span>
+      </button>
+      <button type="button" class="btn-icon" id="btn-reset" title="Reset car and knocked props (R)" aria-label="Reset car and props">
+        R
+      </button>
+      <button type="button" class="btn-icon" id="btn-help" title="Controls & help (?)" aria-label="Controls and help">
+        ?
+      </button>
+      <button type="button" class="btn-primary" id="btn-archive">
+        <span>Gallery (43)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Test Track Lap Timer HUD (shown only during active lap) -->
+  <div id="lap-hud" class="lap-hud" hidden aria-live="off">
+    <span class="lap-badge">LAP</span>
+    <span id="lap-time" class="lap-time">0.00s</span>
+    <span id="lap-gate" class="lap-gate">GATE 1 / 5</span>
+  </div>
+
+  <!-- Contextual Trigger Prompt -->
+  <div id="zone-prompt" class="zone-prompt" aria-live="polite">
+    <button type="button" class="zone-prompt-btn" id="zone-prompt-btn">
+      <span class="prompt-badge" id="prompt-badge">OPEN</span>
+      <span class="prompt-copy">
+        <span class="prompt-title" id="prompt-title">Project Title</span>
+        <span class="prompt-hint" id="prompt-hint">Press ENTER or click to inspect</span>
+      </span>
+    </button>
+  </div>
+
+  <!-- Optional Controls Visibility Toggle (hidden WASD / touch pad by default) -->
+  <button type="button" class="controls-toggle-btn" id="btn-controls-toggle" aria-pressed="false" title="Toggle optional WASD / touch controls">
+    <span class="controls-toggle-label-desktop">Controls (WASD)</span>
+    <span class="controls-toggle-label-mobile">Controls</span>
+  </button>
+
+  <!-- Desktop Keycap HUD (hidden by default; shown when body.show-controls) -->
+  <aside class="key-hud" aria-label="Keyboard driving controls">
+    <div class="key-cluster">
+      <div class="key-row">
+        <span class="keycap" data-key="KeyW">W</span>
+      </div>
+      <div class="key-row">
+        <span class="keycap" data-key="KeyA">A</span>
+        <span class="keycap" data-key="KeyS">S</span>
+        <span class="keycap" data-key="KeyD">D</span>
+      </div>
+    </div>
+    <div class="key-meta">
+      <span class="keycap" data-key="ShiftLeft">SHIFT</span>
+      <span class="key-label">Boost</span>
+      <span class="keycap" data-key="Space">SPC</span>
+      <span class="key-label">Brake</span>
+      <span class="keycap" data-key="KeyH">H</span>
+      <span class="key-label">Horn</span>
+      <span class="keycap" data-key="KeyR">R</span>
+      <span class="key-label">Reset</span>
+    </div>
+  </aside>
+
+  <!-- Mini-map & Speedometer -->
+  <aside class="minimap-panel" aria-label="World minimap and speed">
+    <canvas id="minimap" width="264" height="264" aria-label="Mini-map of portfolio zones"></canvas>
+    <div class="speed-row">
+      <span id="current-zone" class="speed-zone">Spawn</span>
+      <span>
+        <span id="speed-value" class="speed-val">0</span>
+        <span class="speed-unit">KM/H</span>
+      </span>
+    </div>
+  </aside>
+
+  <!-- Mobile Touch Controls -->
+  <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls">
+    <div class="touch-group">
+      <button type="button" class="touch-btn" data-touch="left" aria-label="Steer left">←</button>
+      <button type="button" class="touch-btn" data-touch="right" aria-label="Steer right">→</button>
+    </div>
+    <div class="touch-group">
+      <button type="button" class="touch-btn" data-touch="backward" aria-label="Reverse">REV</button>
+      <button type="button" class="touch-btn touch-btn--boost" data-touch="boost" aria-label="Boost">NITRO</button>
+      <button type="button" class="touch-btn touch-btn--gas" data-touch="forward" aria-label="Accelerate">GAS</button>
+    </div>
+  </div>
+
+  <!-- Project Lightbox Modal -->
+  <div id="project-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="project-modal-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="project-modal-title" class="modal-title">Project Title</h2>
+          <p id="project-modal-counter" class="modal-subtitle">1 / 43</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="project-modal" aria-label="Close project details">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="project-layout">
+          <div class="project-stage">
+            <img id="project-modal-img" src="" alt="Project artwork preview" />
+          </div>
+          <div>
+            <span id="project-modal-tag" class="project-tag">Tag</span>
+            <p id="project-modal-event" class="project-event">Event Name</p>
+            <dl class="meta-list">
+              <div class="meta-row">
+                <dt>Organization</dt>
+                <dd id="project-modal-org">—</dd>
+              </div>
+              <div class="meta-row">
+                <dt>Category</dt>
+                <dd id="project-modal-category">—</dd>
+              </div>
+              <div class="meta-row">
+                <dt>Role</dt>
+                <dd id="project-modal-role">—</dd>
+              </div>
+              <div class="meta-row">
+                <dt>Year</dt>
+                <dd id="project-modal-year">—</dd>
+              </div>
+            </dl>
+            <p id="project-modal-desc" class="project-desc"></p>
+            <div class="project-nav">
+              <button type="button" class="btn-secondary" id="project-prev-btn">← Prev</button>
+              <button type="button" class="btn-secondary" id="project-archive-btn">All 43 Works</button>
+              <button type="button" class="btn-primary" id="project-next-btn">Next →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- All 43 Works Archive Modal -->
+  <div id="archive-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="archive-modal-title" hidden>
+    <div class="modal-dialog modal-dialog--wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="archive-modal-title" class="modal-title">Full Design Archive</h2>
+          <p id="archive-count" class="modal-subtitle">Showing 43 of 43 verified projects</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="archive-modal" aria-label="Close archive">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="archive-controls">
+          <div class="search-field">
+            <label for="archive-search">Search projects by title, event, organization, or role</label>
+            <input type="search" id="archive-search" class="search-input" placeholder="e.g. ISKONVENTION, MITSA, Tanglaw, GIS…" autocomplete="off" />
+          </div>
+          <div class="filter-tabs" role="tablist" aria-label="Filter by category" id="archive-tabs"></div>
+        </div>
+        <div id="archive-grid" class="archive-grid"></div>
+        <div id="archive-empty" class="empty-state" hidden>
+          <h3>No matching works found</h3>
+          <p>Try another keyword or reset the category filter to view all 43 verified projects.</p>
+          <button type="button" class="btn-primary" id="archive-clear-btn">Clear Filters</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- About, Leadership & Impact Modal -->
+  <div id="about-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="about-modal-title" hidden>
+    <div class="modal-dialog modal-dialog--wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="about-modal-title" class="modal-title">About & Verified Impact</h2>
+          <p class="modal-subtitle">James G. Villaflor — Computer Engineering × Creative Lead</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="about-modal" aria-label="Close about modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="about-hero">
+          <img id="about-portrait" class="about-portrait" src="" alt="Formal portrait of James G. Villaflor" />
+          <div>
+            <span class="project-tag">Villaflor Studio • Lipa City, PH</span>
+            <h3 id="about-headline" class="modal-title" style="font-size: 1.5rem; margin-bottom: var(--space-3);"></h3>
+            <p id="about-tagline" class="project-desc" style="color: var(--text-cobalt); font-weight: 600;"></p>
+            <p class="project-desc">
+              I'm a Computer Engineering student at Batangas State University (The National Engineering University) and creative-media leader with 3+ years turning complex ideas into scalable visual systems—from flagship convention identities and commemorative art to fundraising merchandise that raised over ₱47,000.
+            </p>
+            <div style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
+              <button type="button" class="btn-primary" id="about-copy-email">Copy Email</button>
+              <a class="btn-secondary" href="mailto:villaflorjames1468@gmail.com">Send Email</a>
+              <a class="btn-secondary" href="https://www.linkedin.com/in/james-villaflor-334805319/" target="_blank" rel="noopener">LinkedIn ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <div id="about-metrics" class="metrics-grid"></div>
+
+        <div class="about-split">
+          <div>
+            <h3 class="modal-title" style="margin-bottom: var(--space-4);">Executive Governance & Creative Direction</h3>
+            <ol id="about-timeline" class="timeline-list"></ol>
+          </div>
+          <div>
+            <h3 class="modal-title" style="margin-bottom: var(--space-4);">Awards & Honors</h3>
+            <div id="about-awards" class="award-stack"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls & Help Modal -->
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-modal-title" hidden>
+    <div class="modal-dialog modal-dialog--narrow">
+      <div class="modal-header">
+        <div>
+          <h2 id="help-modal-title" class="modal-title">Controls & Guide</h2>
+          <p class="modal-subtitle">Drive around Villaflor Studio 3D</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="help-modal" aria-label="Close help modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="help-grid">
+          <span class="keycap">CLICK</span><span>Click, right-click, or tap ground to drive there (Dota / LoL style)</span>
+          <span class="keycap">DRAG</span><span>Hold and drag pointer/finger to steer continuously</span>
+          <span class="keycap">2× CLICK</span><span>Double-click or Shift+Click for nitro boost toward target</span>
+          <span class="keycap">W A S D</span><span>Optional keyboard driving (overrides click-to-move)</span>
+          <span class="keycap">SPACE</span><span>Handbrake / drift (hold while turning for skid marks)</span>
+          <span class="keycap">ENTER</span><span>Open the highlighted project or zone pad</span>
+          <span class="keycap">L</span><span>Cycle lighting mood (Day / Sunset / Night)</span>
+          <span class="keycap">H</span><span>Honk horn</span>
+          <span class="keycap">R</span><span>Reset car and restore letters, dominoes, pins &amp; crates</span>
+          <span class="keycap">ESC</span><span>Close any open modal</span>
+        </div>
+        <div style="margin-top: var(--space-4);">
+          <button type="button" class="btn-secondary" id="modal-controls-toggle" aria-pressed="false" style="width: 100%;">
+            Show On-Screen Controls (WASD / Mobile Pad)
+          </button>
+        </div>
+        <div class="help-note">
+          <strong>Museum of Design:</strong> Click or drive straight North down the limestone promenade and <strong>enter the light-filled doorway</strong> to open the full curated gallery of all 43 graphic designs.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Warm Light-Portal Transition Overlay -->
+  <div id="museum-portal-fade" class="museum-portal-fade" aria-hidden="true"></div>
+
+  <!-- Toast Notice -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

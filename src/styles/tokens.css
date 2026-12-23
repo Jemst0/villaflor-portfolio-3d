@@ -1,0 +1,102 @@
+/* Semantic Design Tokens — Villaflor Studio 3D Driving Portfolio
+ * Warm editorial Bruno Simon-inspired palette with WCAG 2.2 AA contrast.
+ */
+
+:root {
+  /* Palette primitives */
+  --color-terracotta-500: #e9935a;
+  --color-terracotta-400: #f2ad74;
+  --color-terracotta-600: #c86d36;
+  --color-cream-50: #faf6f0;
+  --color-cream-100: #f2ebe1;
+  --color-cream-200: #e5d8c8;
+  --color-espresso-900: #1c1917;
+  --color-espresso-800: #292524;
+  --color-stone-600: #57534e;
+  --color-stone-500: #6b645c;
+  --color-vermilion-600: #c83e29;
+  --color-vermilion-500: #d94832;
+  --color-vermilion-700: #a63221;
+  --color-cobalt-600: #2454b5;
+  --color-cobalt-700: #1d4494;
+  --color-emerald-700: #15803d;
+  --color-amber-600: #b45309;
+
+  /* Semantic tokens */
+  --surface-world: var(--color-terracotta-500);
+  --surface-hud: rgba(250, 246, 240, 0.94);
+  --surface-hud-solid: var(--color-cream-50);
+  --surface-hud-muted: var(--color-cream-100);
+  --surface-elevated: #ffffff;
+  --surface-overlay: rgba(28, 25, 23, 0.68);
+  --surface-dark: var(--color-espresso-900);
+
+  --text-primary: var(--color-espresso-900);
+  --text-secondary: var(--color-stone-600);
+  --text-inverse: var(--color-cream-50);
+  --text-accent: var(--color-vermilion-700);
+  --text-cobalt: var(--color-cobalt-700);
+  --text-success: var(--color-emerald-700);
+
+  --accent-primary: var(--color-vermilion-600);
+  --accent-primary-hover: var(--color-vermilion-700);
+  --accent-secondary: var(--color-cobalt-600);
+  --accent-secondary-hover: var(--color-cobalt-700);
+  --accent-warm: var(--color-terracotta-600);
+
+  --border-subtle: rgba(28, 25, 23, 0.14);
+  --border-strong: rgba(28, 25, 23, 0.28);
+  --border-focus: var(--color-cobalt-600);
+
+  /* Typography */
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing rhythm */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Radii */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-hud: 0 8px 24px -6px rgba(28, 25, 23, 0.18), 0 2px 6px rgba(28, 25, 23, 0.08);
+  --shadow-modal: 0 24px 64px -12px rgba(28, 25, 23, 0.42);
+  --shadow-key: 0 3px 0 rgba(28, 25, 23, 0.28);
+  --shadow-key-active: 0 1px 0 rgba(28, 25, 23, 0.28);
+  --shadow-btn: 0 3px 0 var(--color-vermilion-700);
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 150ms;
+  --dur-med: 250ms;
+  --dur-slow: 400ms;
+
+  /* Z-index layers */
+  --z-canvas: 0;
+  --z-hud: 20;
+  --z-prompt: 30;
+  --z-modal: 60;
+  --z-toast: 80;
+  --z-loader: 100;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 1ms;
+    --dur-med: 1ms;
+    --dur-slow: 1ms;
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "villaflor-portfolio-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bruno Simon-inspired interactive 3D driving portfolio for James G. Villaflor (Villaflor Studio).",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vite build",
+    "preview": "vite preview --port 5174"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "vite": "^6.1.0"
+  }
+}
