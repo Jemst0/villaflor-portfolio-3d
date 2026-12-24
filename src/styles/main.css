@@ -156,7 +156,7 @@ html, body {
 .fallback-screen {
   position: fixed;
   inset: 0;
-  z-index: calc(var(--z-loader) - 5);
+  z-index: calc(var(--z-modal) - 10);
   background: var(--color-limestone-50);
   display: flex;
   align-items: center;
@@ -555,6 +555,64 @@ html, body {
   font-family: var(--font-mono);
   font-size: 0.68rem;
   color: var(--accent-highlight);
+}
+
+/* Live Performance Diagnostics HUD (?perf=1 or Settings toggle) */
+.perf-hud {
+  position: fixed;
+  top: calc(74px + env(safe-area-inset-top, 0px));
+  left: clamp(16px, 2.5vw, 28px);
+  z-index: var(--z-hud);
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 2px 14px;
+  padding: 9px 12px;
+  max-width: 248px;
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  border: 1px solid var(--border-glass);
+  color: var(--text-inverse);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-glass);
+  pointer-events: none;
+}
+.perf-hud[hidden] { display: none; }
+.perf-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.perf-row--gpu {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-glass);
+}
+.perf-label {
+  color: var(--text-inverse-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+.perf-val {
+  color: var(--text-inverse);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.perf-val--accent { color: var(--accent-highlight); }
+.perf-gpu {
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
 /* Racing Track Lap HUD */
@@ -1136,10 +1194,10 @@ body.show-controls .key-hud { display: flex; }
 }
 .museum-portal-fade.is-active { opacity: 1; pointer-events: auto; }
 
-/* Toast (top-center so it never collides with Settings popover or mobile subtabs) */
+/* Toast (below #lap-hud on desktop so lap timer & toast never collide) */
 .toast {
   position: fixed;
-  top: calc(74px + env(safe-area-inset-top, 0px));
+  top: calc(122px + env(safe-area-inset-top, 0px));
   left: 50%;
   z-index: var(--z-toast);
   padding: 9px 18px;
@@ -1178,6 +1236,15 @@ body.show-controls .key-hud { display: flex; }
     background: linear-gradient(180deg, rgba(16, 19, 22, 0.44) 0%, rgba(16, 19, 22, 0) 100%);
   }
   .toast { top: calc(108px + env(safe-area-inset-top, 0px)); font-size: 0.74rem; padding: 7px 14px; }
+  .perf-hud {
+    top: calc(102px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    max-width: calc(100vw - 24px);
+    padding: 7px 10px;
+    gap: 2px 12px;
+    font-size: 0.64rem;
+  }
+  .perf-gpu { max-width: 150px; }
 
   .telemetry-cluster {
     bottom: calc(96px + env(safe-area-inset-bottom, 0px));
@@ -1199,4 +1266,79 @@ body.show-controls .key-hud { display: flex; }
   body.show-controls .touch-controls { display: flex; }
   .about-hero { grid-template-columns: 1fr; }
   .about-portrait { max-width: 180px; }
+}
+
+/* Responsive — Mobile Landscape Compaction (e.g. 844×390) */
+@media (max-height: 480px) {
+  .hud-header {
+    padding: calc(6px + env(safe-area-inset-top, 0px)) clamp(12px, 2.5vw, 24px) 6px;
+  }
+  .mobile-subtabs,
+  .key-hints,
+  .zone-card { display: none !important; }
+
+  .settings-popover,
+  .mobile-drawer {
+    top: calc(52px + env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+  }
+  .lap-hud {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    padding: 5px 14px;
+  }
+  .toast {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    font-size: 0.72rem;
+    padding: 6px 12px;
+  }
+
+  .perf-hud {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    padding: 6px 9px;
+    gap: 1px 10px;
+    font-size: 0.62rem;
+  }
+  .perf-gpu { max-width: 138px; }
+
+  .telemetry-cluster {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    gap: 10px;
+  }
+  .speed-gauge { width: 58px; height: 58px; }
+  .speed-arc { width: 58px; height: 58px; }
+  .speed-val { font-size: 1.05rem; }
+  .speed-unit { font-size: 0.56rem; }
+  .telemetry-sep { height: 36px; }
+  .minimap-btn { width: 56px; height: 56px; }
+  .minimap-zone { display: none; }
+
+  .bottom-left-hud {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .key-hud {
+    bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .touch-controls {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: calc(114px + env(safe-area-inset-left, 0px));
+    right: calc(162px + env(safe-area-inset-right, 0px));
+  }
+  .touch-group { gap: 8px; }
+  .touch-circle { width: 46px; height: 46px; font-size: 1.4rem; }
+  .touch-pedal { min-width: 50px; height: 56px; border-radius: 12px; font-size: 0.68rem; }
+
+  .zone-prompt { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-height: 480px) and (pointer: coarse) {
+  .key-hud { display: none !important; }
+  body.show-controls .touch-controls { display: flex; }
 }

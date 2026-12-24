@@ -809,6 +809,7 @@ export class World {
       this.zones.update(dt, this.elapsed, carPos, (dirX, dirZ) => {
         this.car.applyBoostPad(dirX, dirZ, 16);
       });
+      this.zones.updateProximityLOD(carPos);
 
       // Smoothly transition lighting mood + sky + emissives
       const mood = MOODS[this.moodIndex];
@@ -948,7 +949,7 @@ export class World {
       this.statsTimer += dt;
       if (this.statsTimer >= 0.3) {
         const avgMs = this.frameCount > 0 ? (this.frameAccum / this.frameCount) * 1000 : 16.7;
-        window.__VILLAFLOR_STATS__ = {
+        const stats = {
           fps: Math.round(1000 / Math.max(1, avgMs)),
           frameMs: Number(avgMs.toFixed(1)),
           drawCalls: this.renderer.info.render.calls,
@@ -962,6 +963,8 @@ export class World {
           gpu: this.rendererInfoName,
           carPos: { x: Number(carPos.x.toFixed(1)), z: Number(carPos.z.toFixed(1)) },
         };
+        window.__VILLAFLOR_STATS__ = stats;
+        this.callbacks.onStats?.(stats);
         this.statsTimer = 0;
         this.frameCount = 0;
         this.frameAccum = 0;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as CANNON from 'cannon-es';
 import { FEATURED_ITEMS, PROFILE_DATA } from '../data/portfolio.js';
 import { BUILDINGS, ROAD_LAYOUT, TRACK_GATES, WORLD_LIMIT } from './CampusMap.js';
@@ -73,6 +74,13 @@ export class Zones {
     this.portalMotes = null;
     this.portalLight = null;
 
+    // Instanced architecture, static material batching & proximity LOD detail groups
+    this.mullionMatrices = [];
+    this.mullionInstancedMesh = null;
+    this.staticBatches = new Map();
+    this.staticBatchMeshes = [];
+    this.detailGroups = [];
+
     // 5-gate SE Racing Track state
     this.trackGates = [];
     this.lapActive = false;
@@ -103,6 +111,7 @@ export class Zones {
       brass: new THREE.MeshStandardMaterial({ color: 0xc9a96e, roughness: 0.3, metalness: 0.78 }),
       timber: new THREE.MeshStandardMaterial({ color: 0xb99268, roughness: 0.7, metalness: 0.05 }),
       galleryWhite: new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.62, metalness: 0.02 }),
+      aluminum: new THREE.MeshStandardMaterial({ color: 0xe2e4e8, roughness: 0.3, metalness: 0.8 }),
       glass: new THREE.MeshPhysicalMaterial({
         color: 0x1d2e3d,
         roughness: 0.06,
@@ -118,6 +127,19 @@ export class Zones {
         roughness: 0.85,
       }),
     };
+    this.staticBatchMaterials = new Set([
+      this.mats.travertine,
+      this.mats.travertineSingle,
+      this.mats.concrete,
+      this.mats.charcoal,
+      this.mats.teal,
+      this.mats.timber,
+      this.mats.darkSteel,
+      this.mats.galleryWhite,
+      this.mats.brass,
+      this.mats.aluminum,
+      this.mats.warmGlow,
+    ]);
     this.emissiveLamps.push({ mat: this.mats.warmGlow, dayIntensity: 0.58, nightIntensity: 1.55 });
   }
 
@@ -155,19 +177,182 @@ export class Zones {
 
     this.buildPlayground();
     this.buildRacingTrack();
+    this.finalizeInstancedArchitecture();
     onProgress?.(92, 'Calibrating architectural lighting & triggers…');
   }
 
-  addStaticBox(w, h, d, x, y, z, mat, rotX = 0, rotY = 0, rotZ = 0, { rounded = false, cameraBlock = false, collide = true, castShadow = true } = {}) {
+  normalizeGeoForMerge(geometry, matrix = null) {
+    if (!geometry) return null;
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    if (matrix) g.applyMatrix4(matrix);
+    const pos = g.getAttribute('position');
+    if (!pos) {
+      g.dispose();
+      return null;
+    }
+    if (!g.getAttribute('normal')) {
+      g.computeVertexNormals();
+    }
+    if (!g.getAttribute('uv')) {
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2));
+    }
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') {
+        g.deleteAttribute(key);
+      }
+    }
+    g.clearGroups();
+    return g;
+  }
+
+  addToStaticBatch(geometry, material, matrix = null, { castShadow = true, receiveShadow = true } = {}) {
+    const key = `${material.uuid}:${castShadow ? 1 : 0}`;
+    let bucket = this.staticBatches.get(key);
+    if (!bucket) {
+      bucket = { material, castShadow, receiveShadow: false, geos: [] };
+      this.staticBatches.set(key, bucket);
+    }
+    const norm = this.normalizeGeoForMerge(geometry, matrix);
+    if (norm) {
+      bucket.geos.push(norm);
+      if (receiveShadow) bucket.receiveShadow = true;
+    }
+  }
+
+  batchMeshByMaterial(group) {
+    group.updateMatrixWorld(true);
+    const invRoot = group.matrixWorld.clone().invert();
+    const clickableSet = new Set(this.clickables);
+    const buckets = new Map();
+
+    group.traverse((child) => {
+      if (!child.isMesh || child.isInstancedMesh) return;
+      if (Array.isArray(child.material) || !child.material || !child.geometry) return;
+      if (clickableSet.has(child)) return;
+
+      let bucket = buckets.get(child.material);
+      if (!bucket) {
+        bucket = { material: child.material, meshes: [], castShadow: false, receiveShadow: false };
+        buckets.set(child.material, bucket);
+      }
+      bucket.meshes.push(child);
+      if (child.castShadow) bucket.castShadow = true;
+      if (child.receiveShadow) bucket.receiveShadow = true;
+    });
+
+    const relMatrix = new THREE.Matrix4();
+    for (const bucket of buckets.values()) {
+      if (bucket.meshes.length < 2) continue;
+      const geos = [];
+      for (const m of bucket.meshes) {
+        relMatrix.multiplyMatrices(invRoot, m.matrixWorld);
+        const norm = this.normalizeGeoForMerge(m.geometry, relMatrix);
+        if (norm) geos.push(norm);
+      }
+      if (geos.length < 2) {
+        geos.forEach((g) => g.dispose());
+        continue;
+      }
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+
+      const mergedMesh = new THREE.Mesh(merged, bucket.material);
+      mergedMesh.castShadow = bucket.castShadow;
+      mergedMesh.receiveShadow = bucket.receiveShadow;
+      for (const m of bucket.meshes) {
+        if (m.parent) m.parent.remove(m);
+      }
+      group.add(mergedMesh);
+    }
+
+    // Prune empty intermediate groups left behind after batching
+    const prune = (node) => {
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const ch = node.children[i];
+        prune(ch);
+        if (!ch.isMesh && !ch.isInstancedMesh && !ch.isLight && !ch.isPoints && ch.children.length === 0) {
+          node.remove(ch);
+        }
+      }
+    };
+    prune(group);
+  }
+
+  createDoublePlaneGeo(w, h, zOffset) {
+    const front = new THREE.PlaneGeometry(w, h);
+    front.translate(0, 0, zOffset);
+    const back = new THREE.PlaneGeometry(w, h);
+    back.rotateY(Math.PI);
+    back.translate(0, 0, -zOffset);
+    const g1 = this.normalizeGeoForMerge(front);
+    const g2 = this.normalizeGeoForMerge(back);
+    front.dispose();
+    back.dispose();
+    const merged = mergeGeometries([g1, g2], false);
+    g1.dispose();
+    g2.dispose();
+    return merged;
+  }
+
+  addMullionInstance(x, y, z, sx, sy, sz, rotY = 0) {
+    const matrix = new THREE.Matrix4();
+    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0));
+    matrix.compose(new THREE.Vector3(x, y, z), quat, new THREE.Vector3(sx, sy, sz));
+    this.mullionMatrices.push(matrix);
+  }
+
+  finalizeInstancedArchitecture() {
+    if (this.mullionMatrices.length > 0) {
+      const geo = new THREE.BoxGeometry(1, 1, 1);
+      const inst = new THREE.InstancedMesh(geo, this.mats.darkSteel, this.mullionMatrices.length);
+      for (let i = 0; i < this.mullionMatrices.length; i++) {
+        inst.setMatrixAt(i, this.mullionMatrices[i]);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      this.scene.add(inst);
+      this.mullionInstancedMesh = inst;
+    }
+
+    for (const bucket of this.staticBatches.values()) {
+      if (bucket.geos.length === 0) continue;
+      const merged = bucket.geos.length === 1
+        ? bucket.geos[0]
+        : mergeGeometries(bucket.geos, false);
+      if (bucket.geos.length > 1) {
+        bucket.geos.forEach((g) => g.dispose());
+      }
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, bucket.material);
+      mesh.castShadow = bucket.castShadow;
+      mesh.receiveShadow = bucket.receiveShadow;
+      this.scene.add(mesh);
+      this.staticBatchMeshes.push(mesh);
+    }
+    this.staticBatches.clear();
+  }
+
+  addStaticBox(w, h, d, x, y, z, mat, rotX = 0, rotY = 0, rotZ = 0, { rounded = false, cameraBlock = false, collide = true, castShadow = true, batch = true } = {}) {
     const geo = rounded
       ? new RoundedBoxGeometry(w, h, d, 2, Math.min(0.08, Math.min(w, h, d) * 0.14))
       : new THREE.BoxGeometry(w, h, d);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(rotX, rotY, rotZ);
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    this.scene.add(mesh);
+
+    let mesh = null;
+    if (batch && !Array.isArray(mat) && this.staticBatchMaterials.has(mat)) {
+      const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(rotX, rotY, rotZ));
+      const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), quat, new THREE.Vector3(1, 1, 1));
+      this.addToStaticBatch(geo, mat, matrix, { castShadow, receiveShadow: true });
+      geo.dispose();
+    } else {
+      mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rotX, rotY, rotZ);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    }
 
     let body = null;
     if (collide) {
@@ -305,14 +490,14 @@ export class Zones {
    */
   buildArrivalGatewayAndContact() {
     // Low monumental limestone gateway piers flanking the Arrival Plaza (10_campus_masterplan.png)
+    const capLampGeo = new THREE.BoxGeometry(0.95, 0.25, 0.95);
     [-12.5, 12.5].forEach((gx) => {
       this.addStaticBox(10.5, 2.2, 1.4, gx, 1.1, 58.2, this.mats.travertineSingle, 0, 0, 0, { rounded: true });
-      const pier = this.addStaticBox(1.8, 3.1, 1.8, gx < 0 ? -7.2 : 7.2, 1.55, 58.2, this.mats.travertineSingle, 0, 0, 0, { rounded: true });
-      const capLamp = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.25, 0.95), this.mats.warmGlow);
-      capLamp.position.set(gx < 0 ? -7.2 : 7.2, 3.18, 58.2);
-      this.scene.add(capLamp);
-      pier.mesh.castShadow = true;
+      this.addStaticBox(1.8, 3.1, 1.8, gx < 0 ? -7.2 : 7.2, 1.55, 58.2, this.mats.travertineSingle, 0, 0, 0, { rounded: true });
+      const lampMat4 = new THREE.Matrix4().makeTranslation(gx < 0 ? -7.2 : 7.2, 3.18, 58.2);
+      this.addToStaticBatch(capLampGeo, this.mats.warmGlow, lampMat4, { castShadow: false, receiveShadow: false });
     });
+    capLampGeo.dispose();
 
     // Subtle limestone entry welcome signage on west pier
     const gateSign = new THREE.Mesh(
@@ -398,10 +583,9 @@ export class Zones {
     this.physicsWorld.world.addBody(rbBody);
 
     // Sculptural central limestone plinth & wayfinding monogram ring
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.1, 20), this.mats.travertineSingle);
-    plinth.position.set(rb.x, 0.9, rb.z);
-    plinth.castShadow = true;
-    this.scene.add(plinth);
+    const plinthGeo = new THREE.CylinderGeometry(1.15, 1.35, 1.1, 20);
+    this.addToStaticBatch(plinthGeo, this.mats.travertineSingle, new THREE.Matrix4().makeTranslation(rb.x, 0.9, rb.z), { castShadow: true, receiveShadow: true });
+    plinthGeo.dispose();
 
     const signTex = createPlaqueTexture({
       eyebrow: 'CENTRAL PLAZA',
@@ -487,35 +671,26 @@ export class Zones {
     this.scene.add(skylight);
 
     // Warm glazed front windows on left & right wings
+    const wingGlowGeo = new THREE.PlaneGeometry(9.6, 5.4);
     [-18.6, 18.6].forEach((wx) => {
-      const glowBack = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 5.4), this.mats.warmGlow);
-      glowBack.position.set(wx, 4.0, -30.44);
-      this.scene.add(glowBack);
+      this.addToStaticBatch(wingGlowGeo, this.mats.warmGlow, new THREE.Matrix4().makeTranslation(wx, 4.0, -30.44), { castShadow: false, receiveShadow: false });
 
       const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 5.8), this.mats.glass);
       glassPane.position.set(wx, 4.0, -30.36);
       this.scene.add(glassPane);
 
       for (let m = -2; m <= 2; m++) {
-        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 6.0, 0.2), this.mats.darkSteel);
-        mullion.position.set(wx + m * 2.2, 4.0, -30.32);
-        this.scene.add(mullion);
+        this.addMullionInstance(wx + m * 2.2, 4.0, -30.32, 0.14, 6.0, 0.2);
       }
-      const transom = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.14, 0.22), this.mats.darkSteel);
-      transom.position.set(wx, 4.6, -30.32);
-      this.scene.add(transom);
+      this.addMullionInstance(wx, 4.6, -30.32, 10.0, 0.14, 0.22);
     });
+    wingGlowGeo.dispose();
 
     // Vertical charcoal-framed steel mullions framing the open central glazed atrium
     [-6.2, -3.9, 3.9, 6.2].forEach((mx) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 8.2, 0.24), this.mats.darkSteel);
-      post.position.set(mx, 4.1, -30.3);
-      post.castShadow = true;
-      this.scene.add(post);
+      this.addMullionInstance(mx, 4.1, -30.3, 0.18, 8.2, 0.24);
     });
-    const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.36, 0.42), this.mats.darkSteel);
-    headerBeam.position.set(0, 7.6, -30.3);
-    this.scene.add(headerBeam);
+    this.addMullionInstance(0, 7.6, -30.3, 12.8, 0.36, 0.42);
 
     // Gentle drivable limestone entrance ramp
     this.addStaticBox(10.6, 0.28, 6.4, 0, 0.08, -28.5, this.mats.travertineSingle, 0.055, 0, 0, { castShadow: false });
@@ -528,21 +703,24 @@ export class Zones {
     // Vertical teal-and-cream campus banners flanking the left forecourt (04_ui.png)
     const bannerTex = createBannerTexture();
     const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, side: THREE.DoubleSide, roughness: 0.72 });
+    const bannerPoleGeo = new THREE.CylinderGeometry(0.06, 0.08, 6.8, 8);
     [-14.6, -18.2].forEach((bx) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 6.8, 8), this.mats.darkSteel);
-      pole.position.set(bx, 3.4, -24.2);
-      pole.castShadow = true;
-      this.scene.add(pole);
+      this.addToStaticBatch(bannerPoleGeo, this.mats.darkSteel, new THREE.Matrix4().makeTranslation(bx, 3.4, -24.2), { castShadow: true, receiveShadow: true });
       const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 3.8), bannerMat);
       banner.position.set(bx + 0.72, 4.7, -24.2);
       banner.castShadow = true;
       this.scene.add(banner);
     });
+    bannerPoleGeo.dispose();
 
     // Interior Museum Gallery walls with 4 authentic featured portfolio works (02_museum.png)
     const interiorSamples = FEATURED_ITEMS.slice(0, 4);
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.4 });
     const matteMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.85 });
+    const artFrameGeo = new THREE.BoxGeometry(2.5, 3.2, 0.14);
+    const artMatteGeo = new THREE.PlaneGeometry(2.26, 2.96);
+    const artLocalMat4 = new THREE.Matrix4();
+    const artWorldMat4 = new THREE.Matrix4();
     for (let i = 0; i < interiorSamples.length; i++) {
       const item = interiorSamples[i];
       const tex = await loadArtworkTexture(item.thumb, item.title, item.accentColor || '#2b7a74');
@@ -551,23 +729,26 @@ export class Zones {
       const wallZ = i % 2 === 0 ? -34.2 : -39.0;
       const rotY = isLeft ? Math.PI / 2 : -Math.PI / 2;
 
-      const artGroup = new THREE.Group();
-      artGroup.position.set(wallX, 3.8, wallZ);
-      artGroup.rotation.y = rotY;
-      artGroup.add(new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.2, 0.14), frameMat));
-      const matte = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 2.96), matteMat);
-      matte.position.z = 0.075;
-      artGroup.add(matte);
+      const artQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0));
+      const groupMat4 = new THREE.Matrix4().compose(new THREE.Vector3(wallX, 3.8, wallZ), artQuat, new THREE.Vector3(1, 1, 1));
+      this.addToStaticBatch(artFrameGeo, frameMat, groupMat4, { castShadow: false, receiveShadow: true });
+      artLocalMat4.makeTranslation(0, 0, 0.075);
+      artWorldMat4.multiplyMatrices(groupMat4, artLocalMat4);
+      this.addToStaticBatch(artMatteGeo, matteMat, artWorldMat4, { castShadow: false, receiveShadow: true });
+
       const art = new THREE.Mesh(
         new THREE.PlaneGeometry(1.9, 2.5),
         new THREE.MeshBasicMaterial({ map: tex })
       );
-      art.position.z = 0.085;
+      artLocalMat4.makeTranslation(0, 0, 0.085);
+      artWorldMat4.multiplyMatrices(groupMat4, artLocalMat4);
+      art.applyMatrix4(artWorldMat4);
       art.userData = { action: { type: 'project', payload: item.id } };
       this.clickables.push(art);
-      artGroup.add(art);
-      this.scene.add(artGroup);
+      this.scene.add(art);
     }
+    artFrameGeo.dispose();
+    artMatteGeo.dispose();
 
     // Minimalist sculptural white organic torus ribbon peeking through the glass (04_ui.png)
     const sculpture = new THREE.Mesh(
@@ -579,6 +760,112 @@ export class Zones {
     sculpture.castShadow = true;
     this.sculptureGroup = sculpture;
     this.scene.add(sculpture);
+
+    // Non-collidable Museum interior & soffit architectural accents (02_museum.png)
+    const museumDetailGroup = new THREE.Group();
+    const dummy = new THREE.Object3D();
+
+    // 5 recessed warm soffit downlight discs beneath cantilevered front entrance overhang (no extra PointLights)
+    const soffitXs = [-4.8, -2.4, 0, 2.4, 4.8];
+    const soffitBezelInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.28, 0.28, 0.05, 16),
+      this.mats.darkSteel,
+      soffitXs.length
+    );
+    const soffitDiscInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16),
+      this.mats.warmGlow,
+      soffitXs.length
+    );
+    soffitXs.forEach((sx, i) => {
+      dummy.position.set(sx, 8.18, -29.2);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      soffitBezelInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(sx, 8.17, -29.2);
+      dummy.updateMatrix();
+      soffitDiscInst.setMatrixAt(i, dummy.matrix);
+    });
+    soffitBezelInst.instanceMatrix.needsUpdate = true;
+    soffitDiscInst.instanceMatrix.needsUpdate = true;
+    museumDetailGroup.add(soffitBezelInst, soffitDiscInst);
+
+    // Sleek charcoal overhead track-light rails lining left & right walls of the open central gallery hall
+    const railGeo = new THREE.BoxGeometry(0.1, 0.09, 13.0);
+    const hangerGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.9, 6);
+    const spotPositions = [];
+    [-5.4, 5.4].forEach((rx) => {
+      const rail = new THREE.Mesh(railGeo, this.mats.darkSteel);
+      rail.position.set(rx, 7.3, -38.0);
+      museumDetailGroup.add(rail);
+      [-32.4, -38.0, -43.6].forEach((hz) => {
+        const hanger = new THREE.Mesh(hangerGeo, this.mats.darkSteel);
+        hanger.position.set(rx, 7.75, hz);
+        museumDetailGroup.add(hanger);
+      });
+      const aimX = rx < 0 ? -0.5 : 0.5;
+      [-33.6, -36.4, -39.2, -42.0].forEach((sz) => {
+        spotPositions.push({ x: rx, z: sz, aimX });
+      });
+    });
+    const spotCanInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.075, 0.095, 0.28, 10),
+      this.mats.charcoal,
+      spotPositions.length
+    );
+    const spotLensInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.068, 0.068, 0.03, 10),
+      this.mats.warmGlow,
+      spotPositions.length
+    );
+    spotPositions.forEach((sp, i) => {
+      dummy.position.set(sp.x, 7.12, sp.z);
+      dummy.rotation.set(0, 0, sp.aimX);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      spotCanInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(sp.x + Math.sin(sp.aimX) * 0.13, 7.12 - Math.cos(sp.aimX) * 0.13, sp.z);
+      dummy.updateMatrix();
+      spotLensInst.setMatrixAt(i, dummy.matrix);
+    });
+    spotCanInst.instanceMatrix.needsUpdate = true;
+    spotLensInst.instanceMatrix.needsUpdate = true;
+    museumDetailGroup.add(spotCanInst, spotLensInst);
+
+    // Refined upholstered gallery bench with slim charcoal steel legs tucked on the left side of the atrium
+    const galleryBench = new THREE.Group();
+    galleryBench.position.set(-4.2, 0, -34.2);
+    const cushionMat = new THREE.MeshStandardMaterial({ color: 0xa69b8d, roughness: 0.86, metalness: 0.02 });
+    const benchCushion = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.16, 2.6, 2, 0.05), cushionMat);
+    benchCushion.position.y = 0.44;
+    galleryBench.add(benchCushion);
+    const frameBeamGeo = new THREE.BoxGeometry(0.06, 0.06, 2.48);
+    [-0.36, 0.36].forEach((fx) => {
+      const topRail = new THREE.Mesh(frameBeamGeo, this.mats.charcoal);
+      topRail.position.set(fx, 0.34, 0);
+      galleryBench.add(topRail);
+      const botRail = new THREE.Mesh(frameBeamGeo, this.mats.charcoal);
+      botRail.position.set(fx, 0.05, 0);
+      galleryBench.add(botRail);
+    });
+    const crossGeo = new THREE.BoxGeometry(0.76, 0.06, 0.06);
+    const legGeo = new THREE.BoxGeometry(0.06, 0.36, 0.06);
+    [-1.21, 1.21].forEach((fz) => {
+      const botCross = new THREE.Mesh(crossGeo, this.mats.charcoal);
+      botCross.position.set(0, 0.05, fz);
+      galleryBench.add(botCross);
+      [-0.36, 0.36].forEach((fx) => {
+        const leg = new THREE.Mesh(legGeo, this.mats.charcoal);
+        leg.position.set(fx, 0.18, fz);
+        galleryBench.add(leg);
+      });
+    });
+    museumDetailGroup.add(galleryBench);
+
+    this.batchMeshByMaterial(museumDetailGroup);
+    this.scene.add(museumDetailGroup);
+    this.detailGroups.push({ group: museumDetailGroup, x: 0, z: -36, radius: 78 });
 
     // ===== RADIANT DRIVE-IN LIGHT PORTAL =====
     const portalCore = new THREE.Mesh(
@@ -695,18 +982,16 @@ export class Zones {
     this.addStaticBox(b.w + 2.0, 0.42, b.d + 2.6, b.x, 7.25, b.z + 0.4, this.mats.charcoal, 0, 0, 0, { castShadow: false });
 
     // Front glass curtain wall with warm lit studio backdrop
-    const glowWall = new THREE.Mesh(new THREE.PlaneGeometry(b.w - 3.6, 5.2), this.mats.warmGlow);
-    glowWall.position.set(b.x, 3.0, b.z - b.d / 2 + 1.55);
-    this.scene.add(glowWall);
+    const labGlowGeo = new THREE.PlaneGeometry(b.w - 3.6, 5.2);
+    this.addToStaticBatch(labGlowGeo, this.mats.warmGlow, new THREE.Matrix4().makeTranslation(b.x, 3.0, b.z - b.d / 2 + 1.55), { castShadow: false, receiveShadow: false });
+    labGlowGeo.dispose();
 
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(b.w - 3.2, 5.6), this.mats.glass);
     glass.position.set(b.x, 3.0, b.z + b.d / 2 - 0.25);
     this.scene.add(glass);
 
     for (let m = -3; m <= 3; m++) {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.2, 0.22), this.mats.darkSteel);
-      mullion.position.set(b.x + m * 3.1, 3.1, b.z + b.d / 2 - 0.22);
-      this.scene.add(mullion);
+      this.addMullionInstance(b.x + m * 3.1, 3.1, b.z + b.d / 2 - 0.22, 0.16, 6.2, 0.22);
     }
 
     // Lab signage mounted cleanly on the concrete fascia (zero charcoal-band clipping)
@@ -725,15 +1010,13 @@ export class Zones {
     // Modular interior workstations & monitors (05_creative_lab.png)
     const monTex1 = createMonitorTexture('timeline');
     const monTex2 = createMonitorTexture('model');
+    const deskTopGeo = new THREE.BoxGeometry(4.2, 0.16, 1.8);
+    const deskLegGeo = new THREE.BoxGeometry(3.8, 1.35, 1.4);
     [-6.2, 0, 6.2].forEach((dx, i) => {
       const deskX = b.x + dx;
       const deskZ = b.z + 1.0;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.16, 1.8), this.mats.timber);
-      top.position.set(deskX, 1.4, deskZ);
-      this.scene.add(top);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.35, 1.4), this.mats.teal);
-      leg.position.set(deskX, 0.68, deskZ);
-      this.scene.add(leg);
+      this.addToStaticBatch(deskTopGeo, this.mats.timber, new THREE.Matrix4().makeTranslation(deskX, 1.4, deskZ), { castShadow: false, receiveShadow: true });
+      this.addToStaticBatch(deskLegGeo, this.mats.teal, new THREE.Matrix4().makeTranslation(deskX, 0.68, deskZ), { castShadow: false, receiveShadow: true });
       const monitor = new THREE.Mesh(
         new THREE.BoxGeometry(1.75, 1.05, 0.08),
         new THREE.MeshBasicMaterial({ map: i % 2 === 0 ? monTex1 : monTex2 })
@@ -741,14 +1024,147 @@ export class Zones {
       monitor.position.set(deskX, 2.15, deskZ - 0.25);
       this.scene.add(monitor);
     });
+    deskTopGeo.dispose();
+    deskLegGeo.dispose();
+
+    // Non-collidable Creative Lab interior furnishings (05_creative_lab.png)
+    const labDetailGroup = new THREE.Group();
+    const chairSeatGeo = new RoundedBoxGeometry(0.62, 0.1, 0.58, 2, 0.03);
+    const chairBackGeo = new RoundedBoxGeometry(0.58, 0.62, 0.09, 2, 0.03);
+    const chairStemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.48, 8);
+    const chairBaseGeo = new THREE.CylinderGeometry(0.36, 0.4, 0.06, 5);
+    const lampBaseGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.05, 12);
+    const lampArmGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.58, 8);
+    const lampShadeGeo = new THREE.ConeGeometry(0.17, 0.24, 12);
+    const lampBulbGeo = new THREE.SphereGeometry(0.07, 10, 8);
+
+    [-6.2, 0, 6.2].forEach((dx, i) => {
+      const deskX = b.x + dx;
+      const deskZ = b.z + 1.0;
+
+      // Minimalist office chair tucked in front of workstation
+      const chair = new THREE.Group();
+      chair.position.set(deskX + (i === 1 ? 0.4 : -0.35), 0, deskZ + 1.28);
+      chair.rotation.y = i === 1 ? -0.22 : (i === 0 ? 0.18 : -0.14);
+      const base = new THREE.Mesh(chairBaseGeo, this.mats.darkSteel);
+      base.position.y = 0.06;
+      chair.add(base);
+      const stem = new THREE.Mesh(chairStemGeo, this.mats.darkSteel);
+      stem.position.y = 0.3;
+      chair.add(stem);
+      const seat = new THREE.Mesh(chairSeatGeo, this.mats.charcoal);
+      seat.position.y = 0.58;
+      chair.add(seat);
+      const back = new THREE.Mesh(chairBackGeo, this.mats.charcoal);
+      back.position.set(0, 0.96, 0.28);
+      back.rotation.x = 0.12;
+      chair.add(back);
+      labDetailGroup.add(chair);
+
+      // Slim warm desk-lamp silhouette on the desk
+      const lamp = new THREE.Group();
+      lamp.position.set(deskX - 1.48, 1.48, deskZ - 0.18);
+      const lBase = new THREE.Mesh(lampBaseGeo, this.mats.darkSteel);
+      lBase.position.y = 0.025;
+      lamp.add(lBase);
+      const lArm = new THREE.Mesh(lampArmGeo, this.mats.darkSteel);
+      lArm.position.set(0.08, 0.32, 0);
+      lArm.rotation.z = -0.28;
+      lamp.add(lArm);
+      const lShade = new THREE.Mesh(lampShadeGeo, this.mats.charcoal);
+      lShade.position.set(0.22, 0.56, 0);
+      lShade.rotation.z = 0.45;
+      lamp.add(lShade);
+      const lBulb = new THREE.Mesh(lampBulbGeo, this.mats.warmGlow);
+      lBulb.position.set(0.26, 0.48, 0);
+      lamp.add(lBulb);
+      labDetailGroup.add(lamp);
+    });
+
+    // Compact prototyping workbench along the right side wall with 3D printer & ivory ceramic vase
+    const benchX = b.x + b.w / 2 - 2.25;
+    const benchZ = b.z + 3.8;
+    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 4.4), this.mats.timber);
+    benchTop.position.set(benchX, 1.32, benchZ);
+    labDetailGroup.add(benchTop);
+    const benchCabinet = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.24, 4.1), this.mats.teal);
+    benchCabinet.position.set(benchX, 0.62, benchZ);
+    labDetailGroup.add(benchCabinet);
+
+    // Dark-frame 3D printer silhouette resting on workbench
+    const printer = new THREE.Group();
+    printer.position.set(benchX, 1.39, benchZ - 0.95);
+    const pw = 0.88;
+    const ph = 0.94;
+    const pd = 0.88;
+    const postGeo = new THREE.BoxGeometry(0.06, ph, 0.06);
+    const railXGeo = new THREE.BoxGeometry(pw, 0.06, 0.06);
+    const railZGeo = new THREE.BoxGeometry(0.06, 0.06, pd);
+    [-pw / 2, pw / 2].forEach((px) => {
+      [-pd / 2, pd / 2].forEach((pz) => {
+        const post = new THREE.Mesh(postGeo, this.mats.darkSteel);
+        post.position.set(px, ph / 2, pz);
+        printer.add(post);
+      });
+    });
+    [0.05, ph].forEach((py) => {
+      [-pd / 2, pd / 2].forEach((pz) => {
+        const rx = new THREE.Mesh(railXGeo, this.mats.darkSteel);
+        rx.position.set(0, py, pz);
+        printer.add(rx);
+      });
+      [-pw / 2, pw / 2].forEach((px) => {
+        const rz = new THREE.Mesh(railZGeo, this.mats.darkSteel);
+        rz.position.set(px, py, 0);
+        printer.add(rz);
+      });
+    });
+    const printBed = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.68), this.mats.charcoal);
+    printBed.position.y = 0.12;
+    printer.add(printBed);
+    const gantry = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.05, 0.09), this.mats.darkSteel);
+    gantry.position.set(0, 0.68, 0);
+    printer.add(gantry);
+    // Small ivory ceramic vase on the build plate (05_creative_lab.png)
+    const vasePts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.11, 0.0),
+      new THREE.Vector2(0.16, 0.14),
+      new THREE.Vector2(0.13, 0.28),
+      new THREE.Vector2(0.08, 0.37),
+      new THREE.Vector2(0.1, 0.42),
+      new THREE.Vector2(0.0, 0.42),
+    ];
+    const vase = new THREE.Mesh(new THREE.LatheGeometry(vasePts, 14), this.mats.galleryWhite);
+    vase.position.y = 0.15;
+    printer.add(vase);
+    labDetailGroup.add(printer);
+
+    // Compact wooden stool beside the prototyping workbench
+    const stool = new THREE.Group();
+    stool.position.set(benchX - 1.15, 0, benchZ + 1.0);
+    const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 14), this.mats.timber);
+    stoolTop.position.y = 0.86;
+    stool.add(stoolTop);
+    const stoolLegGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.86, 6);
+    for (let li = 0; li < 4; li++) {
+      const a = (li / 4) * Math.PI * 2 + Math.PI / 4;
+      const sl = new THREE.Mesh(stoolLegGeo, this.mats.darkSteel);
+      sl.position.set(Math.cos(a) * 0.18, 0.43, Math.sin(a) * 0.18);
+      stool.add(sl);
+    }
+    labDetailGroup.add(stool);
+
+    this.batchMeshByMaterial(labDetailGroup);
+    this.scene.add(labDetailGroup);
+    this.detailGroups.push({ group: labDetailGroup, x: b.x, z: b.z, radius: 72 });
 
     // Kinetic Color Wheel sculpture in the Lab outdoor forecourt
     const wheelX = b.x - 7.8;
     const wheelZ = -21.5;
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.2, 12), this.mats.charcoal);
-    mast.position.set(wheelX, 1.6, wheelZ);
-    mast.castShadow = true;
-    this.scene.add(mast);
+    const mastGeo = new THREE.CylinderGeometry(0.18, 0.24, 3.2, 12);
+    this.addToStaticBatch(mastGeo, this.mats.charcoal, new THREE.Matrix4().makeTranslation(wheelX, 1.6, wheelZ), { castShadow: true, receiveShadow: true });
+    mastGeo.dispose();
     this.colorWheelGroup = new THREE.Group();
     this.colorWheelGroup.position.set(wheelX, 3.3, wheelZ);
     const wheelColors = [0x1c5d58, 0x2b7a74, 0xc9a96e, 0xb83227, 0x2454b5, 0x3f6e49];
@@ -814,9 +1230,9 @@ export class Zones {
     this.addStaticBox(b.w + 1.8, 0.9, b.d + 2.4, b.x, 6.65, b.z + 0.4, this.mats.concrete, 0, 0, 0, { cameraBlock: true });
     this.addStaticBox(b.w + 2.0, 0.42, b.d + 2.6, b.x, 7.25, b.z + 0.4, this.mats.charcoal, 0, 0, 0, { castShadow: false });
 
-    const glowWall = new THREE.Mesh(new THREE.PlaneGeometry(b.w - 3.6, 5.2), this.mats.warmGlow);
-    glowWall.position.set(b.x, 3.0, b.z - b.d / 2 + 1.55);
-    this.scene.add(glowWall);
+    const impactGlowGeo = new THREE.PlaneGeometry(b.w - 3.6, 5.2);
+    this.addToStaticBatch(impactGlowGeo, this.mats.warmGlow, new THREE.Matrix4().makeTranslation(b.x, 3.0, b.z - b.d / 2 + 1.55), { castShadow: false, receiveShadow: false });
+    impactGlowGeo.dispose();
 
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(b.w - 3.2, 5.6), this.mats.glass);
     glass.position.set(b.x, 3.0, b.z + b.d / 2 - 0.25);
@@ -824,9 +1240,7 @@ export class Zones {
 
     // Omit center mullion so James's formal portrait behind the glass is completely unobstructed
     [-3, -2, -1, 1, 2, 3].forEach((m) => {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.2, 0.22), this.mats.darkSteel);
-      mullion.position.set(b.x + m * 3.1, 3.1, b.z + b.d / 2 - 0.22);
-      this.scene.add(mullion);
+      this.addMullionInstance(b.x + m * 3.1, 3.1, b.z + b.d / 2 - 0.22, 0.16, 6.2, 0.22);
     });
 
     // Impact signage mounted cleanly on the concrete fascia (zero clipping)
@@ -842,9 +1256,10 @@ export class Zones {
     impactSign.position.set(b.x, 6.62, b.z + b.d / 2 + 1.66);
     this.scene.add(impactSign);
 
-    // 4 outdoor timber-framed exhibition monoliths (plaque strictly on front/back faces)
+    // 4 outdoor timber-framed exhibition monoliths (batched timber frame + single merged front/back plaque)
     const accentCycle = ['#1f5a56', '#c9a96e', '#2454b5', '#25282b'];
     const showcaseMetrics = PROFILE_DATA.metrics.slice(0, 4);
+    const monolithPlaqueGeo = this.createDoublePlaneGeo(3.2, 4.0, 0.246);
     showcaseMetrics.forEach((m, i) => {
       const mx = b.x - 9.0 + i * 6.0;
       const mz = -22.2;
@@ -858,16 +1273,14 @@ export class Zones {
         width: 420,
         height: 520,
       });
+      this.addStaticBox(3.2, 4.0, 0.48, mx, 2.0, mz, this.mats.timber, 0, 0, 0, { rounded: false });
       const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.48 });
-      const panelMats = [this.mats.timber, this.mats.timber, this.mats.timber, this.mats.timber, faceMat, faceMat];
-      const panel = this.addStaticBox(
-        3.2, 4.0, 0.48, mx, 2.0, mz,
-        panelMats,
-        0, 0, 0,
-        { rounded: false }
-      );
-      panel.mesh.userData = { action: { type: 'about' } };
-      this.clickables.push(panel.mesh);
+      const plaque = new THREE.Mesh(monolithPlaqueGeo, faceMat);
+      plaque.position.set(mx, 2.0, mz);
+      plaque.receiveShadow = true;
+      plaque.userData = { action: { type: 'about' } };
+      this.scene.add(plaque);
+      this.clickables.push(plaque);
     });
 
     // Formal portrait panel inside center of pavilion
@@ -880,6 +1293,105 @@ export class Zones {
     portrait.userData = { action: { type: 'about' } };
     this.scene.add(portrait);
     this.clickables.push(portrait);
+
+    // Non-collidable Impact & Achievements interior details (08_impact_area.png)
+    const impactDetailGroup = new THREE.Group();
+    const wallZ = b.z - b.d / 2 + 1.62;
+
+    // Horizontal timeline bars flanking James's formal portrait (2022 — 2027)
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.09, 0.08), this.mats.charcoal);
+    leftBar.position.set(b.x - 5.6, 2.15, wallZ);
+    impactDetailGroup.add(leftBar);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.09, 0.08), this.mats.charcoal);
+    rightBar.position.set(b.x + 5.6, 2.15, wallZ);
+    impactDetailGroup.add(rightBar);
+
+    const spanLabelL = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.7),
+      new THREE.MeshBasicMaterial({
+        map: createWallSignTexture([{ text: '2022 —', size: 54, weight: 700 }], '#202225', 260, 80, 'left'),
+        transparent: true,
+      })
+    );
+    spanLabelL.position.set(b.x - 7.9, 4.55, wallZ + 0.05);
+    impactDetailGroup.add(spanLabelL);
+
+    const spanLabelR = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.7),
+      new THREE.MeshBasicMaterial({
+        map: createWallSignTexture([{ text: '— 2027', size: 54, weight: 700 }], '#202225', 260, 80, 'right'),
+        transparent: true,
+      })
+    );
+    spanLabelR.position.set(b.x + 7.9, 4.55, wallZ + 0.05);
+    impactDetailGroup.add(spanLabelR);
+
+    // 5 brushed-brass milestone nodes mapped strictly to verified PROFILE_DATA.leadership periods
+    const orderedLeadership = [...PROFILE_DATA.leadership].reverse();
+    const nodeXs = [b.x - 7.4, b.x - 4.1, b.x + 3.5, b.x + 5.8, b.x + 8.1];
+    const nodeGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 18);
+    const stemGeo = new THREE.BoxGeometry(0.05, 0.8, 0.05);
+    const cardGeo = new THREE.BoxGeometry(1.95, 0.92, 0.06);
+    const cardFaceGeo = new THREE.PlaneGeometry(1.95, 0.92);
+    orderedLeadership.forEach((entry, i) => {
+      if (i >= nodeXs.length) return;
+      const nx = nodeXs[i];
+      const node = new THREE.Mesh(nodeGeo, this.mats.brass);
+      node.rotation.x = Math.PI / 2;
+      node.position.set(nx, 2.15, wallZ + 0.06);
+      impactDetailGroup.add(node);
+
+      const stem = new THREE.Mesh(stemGeo, this.mats.brass);
+      stem.position.set(nx, 2.6, wallZ + 0.03);
+      impactDetailGroup.add(stem);
+
+      const plaqueTex = createPlaqueTexture({
+        eyebrow: entry.period,
+        title: entry.role.length > 22 ? `${entry.role.slice(0, 20)}…` : entry.role,
+        subtitle: entry.org.split('(')[0].trim(),
+        bg: '#f4f2ed',
+        fg: '#222427',
+        accent: '#c9a96e',
+        width: 360,
+        height: 170,
+      });
+      const cardBack = new THREE.Mesh(cardGeo, this.mats.galleryWhite);
+      cardBack.position.set(nx, 3.38, wallZ + 0.06);
+      impactDetailGroup.add(cardBack);
+      const cardFace = new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.5 });
+      const cardFront = new THREE.Mesh(cardFaceGeo, cardFace);
+      cardFront.position.set(nx, 3.38, wallZ + 0.094);
+      impactDetailGroup.add(cardFront);
+    });
+
+    // Refined timber-and-concrete gallery bench inside the pavilion (08_impact_area.png)
+    const impactBench = new THREE.Group();
+    impactBench.position.set(b.x - 4.2, 0, b.z + 2.2);
+    const ibTop = new THREE.Mesh(new RoundedBoxGeometry(3.4, 0.18, 0.92, 2, 0.04), this.mats.concrete);
+    ibTop.position.y = 0.48;
+    impactBench.add(ibTop);
+    const ibRailGeo = new THREE.BoxGeometry(3.26, 0.09, 0.09);
+    [-0.36, 0.36].forEach((fz) => {
+      const topR = new THREE.Mesh(ibRailGeo, this.mats.timber);
+      topR.position.set(0, 0.36, fz);
+      impactBench.add(topR);
+      const botR = new THREE.Mesh(ibRailGeo, this.mats.timber);
+      botR.position.set(0, 0.08, fz);
+      impactBench.add(botR);
+    });
+    const ibLegGeo = new THREE.BoxGeometry(0.11, 0.4, 0.11);
+    [-1.58, 1.58].forEach((fx) => {
+      [-0.36, 0.36].forEach((fz) => {
+        const leg = new THREE.Mesh(ibLegGeo, this.mats.timber);
+        leg.position.set(fx, 0.2, fz);
+        impactBench.add(leg);
+      });
+    });
+    impactDetailGroup.add(impactBench);
+
+    this.batchMeshByMaterial(impactDetailGroup);
+    this.scene.add(impactDetailGroup);
+    this.detailGroups.push({ group: impactDetailGroup, x: b.x, z: b.z, radius: 72 });
 
     this.addTrigger({
       id: 'impact-trigger',
@@ -918,7 +1430,10 @@ export class Zones {
     this.scene.add(archSign);
 
     // 1. Giant cream-and-teal cascading Domino arc (positioned cleanly north of stunt ramp!)
+    // Single cream body + single merged front/back pip decal = 2 draws per domino (down from 6!)
     const dominoGeo = new RoundedBoxGeometry(0.42, 2.8, 1.5, 2, 0.06);
+    const dominoSideMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd1, roughness: 0.5 });
+    const dominoFaceGeo = this.createDoublePlaneGeo(0.32, 2.68, 0.755);
     const pipPairs = [[5, 3], [6, 2], [4, 4], [3, 1], [6, 5], [2, 2], [5, 1], [4, 2]];
     pipPairs.forEach(([topP, botP], i) => {
       const t = i / (pipPairs.length - 1);
@@ -927,8 +1442,13 @@ export class Zones {
       const ang = Math.atan2(5.2, 9.0) + Math.cos(t * Math.PI) * 0.16;
 
       const faceMat = new THREE.MeshStandardMaterial({ map: createDominoFaceTexture(topP, botP), roughness: 0.42 });
-      const sideMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd1, roughness: 0.5 });
-      const mesh = new THREE.Mesh(dominoGeo, [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat]);
+      const g = new THREE.Group();
+      const bodyMesh = new THREE.Mesh(dominoGeo, dominoSideMat);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      const faceMesh = new THREE.Mesh(dominoFaceGeo, faceMat);
+      faceMesh.receiveShadow = true;
+      g.add(bodyMesh, faceMesh);
       const body = new CANNON.Body({
         mass: 2.2,
         material: this.physicsWorld.propMaterial,
@@ -938,7 +1458,7 @@ export class Zones {
       body.addShape(new CANNON.Box(new CANNON.Vec3(0.21, 1.4, 0.75)));
       body.position.set(dx, 1.42, dz);
       body.quaternion.setFromEuler(0, ang, 0);
-      this.addDynamicProp(mesh, body, 'domino');
+      this.addDynamicProp(g, body, 'domino');
     });
 
     // 2. Timber-and-teal modular physics Crate pyramid (x: -38..-31, z: 11..15)
@@ -959,7 +1479,7 @@ export class Zones {
       }
     }
 
-    // 3. Lathe-turned Bowling Pins (cream + teal stripes) & deep-teal ball
+    // 3. Lathe-turned Bowling Pins (1 single mesh per pin via height-mapped stripe texture!)
     const pinPts = [
       new THREE.Vector2(0.0, 0.0),
       new THREE.Vector2(0.24, 0.0),
@@ -973,24 +1493,39 @@ export class Zones {
     ];
     const pinGeo = new THREE.LatheGeometry(pinPts, 16);
     pinGeo.translate(0, -0.9, 0);
-    const pinMat = new THREE.MeshPhysicalMaterial({ color: 0xf4f2ed, roughness: 0.22, clearcoat: 0.85 });
-    const pinStripeMat = this.mats.teal;
+    // Remap V UV linearly to actual vertex Y height (-0.9..+0.92) for accurate neck stripes
+    const pinPosAttr = pinGeo.getAttribute('position');
+    const pinUvAttr = pinGeo.getAttribute('uv');
+    for (let i = 0; i < pinPosAttr.count; i++) {
+      pinUvAttr.setY(i, (pinPosAttr.getY(i) + 0.9) / 1.82);
+    }
+    pinUvAttr.needsUpdate = true;
+
+    const pinCanvas = document.createElement('canvas');
+    pinCanvas.width = 16;
+    pinCanvas.height = 128;
+    const pctx = pinCanvas.getContext('2d');
+    pctx.fillStyle = '#f4f2ed';
+    pctx.fillRect(0, 0, 16, 128);
+    pctx.fillStyle = '#1f5a56';
+    [0.24, 0.38].forEach((ry) => {
+      const cyTop = (1 - (ry + 0.0275 + 0.9) / 1.82) * 128;
+      const cyBot = (1 - (ry - 0.0275 + 0.9) / 1.82) * 128;
+      pctx.fillRect(0, cyTop, 16, Math.max(1, cyBot - cyTop));
+    });
+    const pinTex = new THREE.CanvasTexture(pinCanvas);
+    pinTex.colorSpace = THREE.SRGBColorSpace;
+    const pinMat = new THREE.MeshPhysicalMaterial({ map: pinTex, roughness: 0.22, clearcoat: 0.85 });
 
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c <= r; c++) {
         const px = -23.5 + (c - r / 2) * 1.15;
         const pz = 15.0 - r * 1.02;
-        const g = new THREE.Group();
-        g.add(new THREE.Mesh(pinGeo, pinMat));
-        [0.24, 0.38].forEach((ry) => {
-          const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.055, 14), pinStripeMat);
-          band.position.y = ry;
-          g.add(band);
-        });
+        const pinMesh = new THREE.Mesh(pinGeo, pinMat);
         const body = new CANNON.Body({ mass: 1.5, material: this.physicsWorld.propMaterial, linearDamping: 0.22 });
         body.addShape(new CANNON.Box(new CANNON.Vec3(0.3, 0.9, 0.3)));
         body.position.set(px, 0.92, pz);
-        this.bowlingPins.push(this.addDynamicProp(g, body, 'pin'));
+        this.bowlingPins.push(this.addDynamicProp(pinMesh, body, 'pin'));
       }
     }
 
@@ -1015,25 +1550,30 @@ export class Zones {
       actionType: 'rerack',
     });
 
-    // 4. Sculptural knockable "PLAY" blocks (06_playground.png)
+    // 4. Sculptural knockable "PLAY" blocks (1 solid box + 1 merged front/back letter decal = 2 draws each!)
     const playDefs = [
       { ch: 'P', color: '#1f5a56', x: -39.2 },
       { ch: 'L', color: '#d4a644', x: -36.2 },
       { ch: 'A', color: '#c86a42', x: -33.2 },
       { ch: 'Y', color: '#4d7c6f', x: -30.2 },
     ];
+    const playGeo = new RoundedBoxGeometry(2.05, 2.5, 0.96, 3, 0.08);
+    const playFaceGeo = this.createDoublePlaneGeo(1.89, 2.34, 0.485);
     playDefs.forEach((pd) => {
       const tex = createLetterTexture(pd.ch, pd.color, '#f4f2ed', pd.color);
       const sideMat = new THREE.MeshPhysicalMaterial({ color: pd.color, roughness: 0.38, clearcoat: 0.4 });
       const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
-      const mesh = new THREE.Mesh(
-        new RoundedBoxGeometry(2.05, 2.5, 0.96, 3, 0.08),
-        [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat]
-      );
+      const g = new THREE.Group();
+      const boxMesh = new THREE.Mesh(playGeo, sideMat);
+      boxMesh.castShadow = true;
+      boxMesh.receiveShadow = true;
+      const decalMesh = new THREE.Mesh(playFaceGeo, faceMat);
+      decalMesh.receiveShadow = true;
+      g.add(boxMesh, decalMesh);
       const body = new CANNON.Body({ mass: 4.4, material: this.physicsWorld.propMaterial, linearDamping: 0.2, angularDamping: 0.34 });
       body.addShape(new CANNON.Box(new CANNON.Vec3(1.02, 1.25, 0.48)));
       body.position.set(pd.x, 1.28, 30.2);
-      this.addDynamicProp(mesh, body, 'letter');
+      this.addDynamicProp(g, body, 'letter');
     });
 
     // 5. Compact Stunt Ramp & Teal Hoop + Mini Soccer Goal on SW flank
@@ -1046,10 +1586,9 @@ export class Zones {
     this.scene.add(hoop);
 
     // Mini Soccer Goal + Live Scoreboard
-    const aluMat = new THREE.MeshStandardMaterial({ color: 0xe2e4e8, roughness: 0.3, metalness: 0.8 });
-    this.addStaticBox(0.24, 3.0, 0.24, -55.2, 1.5, 27.6, aluMat);
-    this.addStaticBox(0.24, 3.0, 0.24, -55.2, 1.5, 32.8, aluMat);
-    this.addStaticBox(0.24, 0.24, 5.4, -55.2, 3.0, 30.2, aluMat);
+    this.addStaticBox(0.24, 3.0, 0.24, -55.2, 1.5, 27.6, this.mats.aluminum);
+    this.addStaticBox(0.24, 3.0, 0.24, -55.2, 1.5, 32.8, this.mats.aluminum);
+    this.addStaticBox(0.24, 0.24, 5.4, -55.2, 3.0, 30.2, this.mats.aluminum);
     const net = new THREE.Mesh(
       new THREE.PlaneGeometry(5.2, 2.8),
       new THREE.MeshBasicMaterial({ map: createNetTexture(), transparent: true, side: THREE.DoubleSide })
@@ -1092,19 +1631,14 @@ export class Zones {
     );
     ghBack.position.set(gh.x, 1.75, gh.z + gh.d / 2 + 0.02);
     this.scene.add(ghBack);
-    const ghStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(gh.w - 2.0, 0.14),
-      this.mats.warmGlow
-    );
-    ghStrip.position.set(gh.x, 2.65, gh.z + gh.d / 2 + 0.03);
-    this.scene.add(ghStrip);
+    const ghStripGeo = new THREE.PlaneGeometry(gh.w - 2.0, 0.14);
+    this.addToStaticBatch(ghStripGeo, this.mats.warmGlow, new THREE.Matrix4().makeTranslation(gh.x, 2.65, gh.z + gh.d / 2 + 0.03), { castShadow: false, receiveShadow: false });
+    ghStripGeo.dispose();
     const ghGlass = new THREE.Mesh(new THREE.PlaneGeometry(gh.w - 1.6, 2.3), this.mats.glass);
     ghGlass.position.set(gh.x, 1.75, gh.z + gh.d / 2 + 0.05);
     this.scene.add(ghGlass);
     [-2.0, 0, 2.0].forEach((mx) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.14), this.mats.darkSteel);
-      m.position.set(gh.x + mx, 1.75, gh.z + gh.d / 2 + 0.06);
-      this.scene.add(m);
+      this.addMullionInstance(gh.x + mx, 1.75, gh.z + gh.d / 2 + 0.06, 0.12, 2.4, 0.14);
     });
     const ghSign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 1.1),
@@ -1120,35 +1654,55 @@ export class Zones {
     this.addBoostPad({ x: 42, z: 7.5, dirX: 1, dirZ: 0, width: 3.4, length: 4.8 });
 
     // 5 Sleek angled charcoal-and-teal illuminated Checkpoint Arches (07_racing_track.png)
+    // Teal legs & non-start beams are batched into this.mats.teal; checker start beam & beacons stay individual.
     const checkerTex = createCheckeredTexture();
+    const span = 7.4;
+    const archLegGeo = new RoundedBoxGeometry(0.46, 4.4, 0.56, 2, 0.05);
+    const archBeamGeo = new RoundedBoxGeometry(span + 0.3, 0.52, 0.58, 2, 0.04);
+    const startBeamGeo = new RoundedBoxGeometry(span + 0.3, 0.68, 0.58, 2, 0.04);
+    const stripGeo = new THREE.BoxGeometry(span - 1.2, 0.14, 0.62);
+    const gateMat4 = new THREE.Matrix4();
+    const partMat4 = new THREE.Matrix4();
+    const worldMat4 = new THREE.Matrix4();
+
     TRACK_GATES.forEach((gd) => {
+      const gateQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, gd.rotY, 0));
+      gateMat4.compose(new THREE.Vector3(gd.x, 0, gd.z), gateQuat, new THREE.Vector3(1, 1, 1));
+
+      [-span / 2, span / 2].forEach((px) => {
+        partMat4.compose(
+          new THREE.Vector3(px, 2.15, 0),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, px < 0 ? -0.14 : 0.14)),
+          new THREE.Vector3(1, 1, 1)
+        );
+        worldMat4.multiplyMatrices(gateMat4, partMat4);
+        this.addToStaticBatch(archLegGeo, this.mats.teal, worldMat4, { castShadow: true, receiveShadow: true });
+      });
+
       const g = new THREE.Group();
       g.position.set(gd.x, 0, gd.z);
       g.rotation.y = gd.rotY;
 
-      const span = 7.4;
-      [-span / 2, span / 2].forEach((px) => {
-        const leg = new THREE.Mesh(new RoundedBoxGeometry(0.46, 4.4, 0.56, 2, 0.05), this.mats.teal);
-        leg.position.set(px, 2.15, 0);
-        leg.rotation.z = px < 0 ? -0.14 : 0.14;
-        leg.castShadow = true;
-        g.add(leg);
-      });
-
-      const beam = new THREE.Mesh(
-        new RoundedBoxGeometry(span + 0.3, gd.isStart ? 0.68 : 0.52, 0.58, 2, 0.04),
-        gd.isStart ? new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.4 }) : this.mats.teal
-      );
-      beam.position.set(0, 4.28, 0);
-      beam.castShadow = true;
-      g.add(beam);
+      if (gd.isStart) {
+        const beam = new THREE.Mesh(
+          startBeamGeo,
+          new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.4 })
+        );
+        beam.position.set(0, 4.28, 0);
+        beam.castShadow = true;
+        g.add(beam);
+      } else {
+        partMat4.makeTranslation(0, 4.28, 0);
+        worldMat4.multiplyMatrices(gateMat4, partMat4);
+        this.addToStaticBatch(archBeamGeo, this.mats.teal, worldMat4, { castShadow: true, receiveShadow: true });
+      }
 
       const beaconMat = new THREE.MeshStandardMaterial({
         color: gd.isStart ? 0xf5ce98 : 0xe2e8f0,
         emissive: gd.isStart ? 0xd9a760 : 0x5eead4,
         emissiveIntensity: gd.isStart ? 1.0 : 0.45,
       });
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(span - 1.2, 0.14, 0.62), beaconMat);
+      const strip = new THREE.Mesh(stripGeo, beaconMat);
       strip.position.set(0, 3.88, 0);
       g.add(strip);
 
@@ -1163,6 +1717,8 @@ export class Zones {
         cleared: false,
       });
     });
+    archLegGeo.dispose();
+    archBeamGeo.dispose();
   }
 
   setNightFactor(t) {
@@ -1171,6 +1727,17 @@ export class Zones {
     }
     if (this.portalLight) {
       this.portalLight.intensity = 42 + t * 50;
+    }
+  }
+
+  updateProximityLOD(carPos) {
+    if (!carPos) return;
+    for (let i = 0; i < this.detailGroups.length; i++) {
+      const g = this.detailGroups[i];
+      g.group.visible = Math.hypot(carPos.x - g.x, carPos.z - g.z) < g.radius;
+    }
+    if (this.portalMotes) {
+      this.portalMotes.visible = !this.reducedMotion && Math.hypot(carPos.x, carPos.z + 36) < 85;
     }
   }
 

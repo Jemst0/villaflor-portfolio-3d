@@ -101,25 +101,112 @@ export class Landscaping {
       [-28.5, -38], [28.5, -38],
     ];
 
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.28, 7.6, 7);
-    trunkGeo.translate(0, 3.8, 0);
+    // Softly curved, tapered, subtly ringed palm trunk (1 InstancedMesh draw call)
+    const radialSegs = 7;
+    const heightSegs = 10;
+    const trunkHeight = 7.5;
+    const trunkPositions = [];
+    const trunkIndices = [];
+    const trunkCenter = (t) => ({
+      x: 0.62 * t * t - 0.08 * Math.sin(t * Math.PI),
+      y: t * trunkHeight,
+      z: 0.14 * Math.sin(t * Math.PI * 0.85),
+    });
+
+    for (let iy = 0; iy <= heightSegs; iy++) {
+      const t = iy / heightSegs;
+      const c = trunkCenter(t);
+      const flare = Math.pow(Math.max(0, 1 - t * 4.5), 2) * 0.12;
+      const crownFlare = Math.pow(Math.max(0, (t - 0.82) / 0.18), 2) * 0.035;
+      const ringStep = Math.sin(t * Math.PI * 10) * 0.011;
+      const r = THREE.MathUtils.lerp(0.24, 0.13, t) + flare + crownFlare + ringStep;
+      for (let ir = 0; ir <= radialSegs; ir++) {
+        const a = (ir / radialSegs) * Math.PI * 2;
+        trunkPositions.push(c.x + Math.cos(a) * r, c.y, c.z + Math.sin(a) * r);
+      }
+    }
+
+    const ringStride = radialSegs + 1;
+    for (let iy = 0; iy < heightSegs; iy++) {
+      for (let ir = 0; ir < radialSegs; ir++) {
+        const a = iy * ringStride + ir;
+        const b = a + 1;
+        const c = a + ringStride;
+        const d = c + 1;
+        trunkIndices.push(a, c, b);
+        trunkIndices.push(b, c, d);
+      }
+    }
+
+    const trunkGeo = new THREE.BufferGeometry();
+    trunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(trunkPositions, 3));
+    trunkGeo.setIndex(trunkIndices);
+    trunkGeo.computeVertexNormals();
+
+    const trunkTip = trunkCenter(1);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b5846, roughness: 0.92 });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, coords.length);
     trunks.castShadow = true;
     trunks.receiveShadow = true;
 
-    const frondGeo = new THREE.BoxGeometry(0.48, 0.08, 3.4);
-    frondGeo.translate(0, 0, 1.55);
-    const frondMat = new THREE.MeshStandardMaterial({ color: 0x45633f, roughness: 0.8 });
-    const frondsPerPalm = 6;
+    // Lightweight curved, tapered, arched palm frond with folded V-channel volume (18 tris per frond)
+    const frondSegs = [
+      { t: 0.00, w: 0.07, y: 0.00, lift: 0.025 },
+      { t: 0.20, w: 0.34, y: 0.19, lift: 0.095 },
+      { t: 0.42, w: 0.45, y: 0.14, lift: 0.120 },
+      { t: 0.65, w: 0.36, y: -0.14, lift: 0.090 },
+      { t: 0.84, w: 0.20, y: -0.52, lift: 0.050 },
+    ];
+    const frondLen = 3.75;
+    const frondPositions = [];
+    const frondIndices = [];
+
+    frondSegs.forEach((seg) => {
+      const z = seg.t * frondLen;
+      // Left edge, raised center spine, right edge
+      frondPositions.push(-seg.w, seg.y, z);
+      frondPositions.push(0, seg.y + seg.lift, z);
+      frondPositions.push(seg.w, seg.y, z);
+    });
+    // Pointed tip vertex at t = 1.0
+    const tipIndex = frondSegs.length * 3;
+    frondPositions.push(0, -0.94, frondLen);
+
+    for (let i = 0; i < frondSegs.length - 1; i++) {
+      const l0 = i * 3;
+      const c0 = l0 + 1;
+      const r0 = l0 + 2;
+      const l1 = l0 + 3;
+      const c1 = l0 + 4;
+      const r1 = l0 + 5;
+      // Top-facing normals (+Y) along the arched V-channel
+      frondIndices.push(l0, l1, c0, l1, c1, c0);
+      frondIndices.push(c0, c1, r0, c1, r1, r0);
+    }
+    const lastL = (frondSegs.length - 1) * 3;
+    frondIndices.push(lastL, tipIndex, lastL + 1);
+    frondIndices.push(lastL + 1, tipIndex, lastL + 2);
+
+    const frondGeo = new THREE.BufferGeometry();
+    frondGeo.setAttribute('position', new THREE.Float32BufferAttribute(frondPositions, 3));
+    frondGeo.setIndex(frondIndices);
+    frondGeo.computeVertexNormals();
+
+    const frondMat = new THREE.MeshStandardMaterial({
+      color: 0x45633f,
+      roughness: 0.78,
+      side: THREE.DoubleSide,
+    });
+    const frondsPerPalm = 7;
     const fronds = new THREE.InstancedMesh(frondGeo, frondMat, coords.length * frondsPerPalm);
     fronds.castShadow = true;
 
+    const crownPos = new THREE.Vector3();
     let fIdx = 0;
     coords.forEach(([x, z], i) => {
       const s = 0.82 + ((i * 37) % 10) * 0.045;
-      const leanX = (((i * 19) % 7) - 3) * 0.025;
-      const leanZ = (((i * 23) % 7) - 3) * 0.025;
+      const leanX = (((i * 19) % 7) - 3) * 0.022;
+      const leanZ = (((i * 23) % 7) - 3) * 0.022;
       const rotY = (i * 1.7) % (Math.PI * 2);
 
       this.dummy.position.set(x, 0, z);
@@ -128,17 +215,18 @@ export class Landscaping {
       this.dummy.updateMatrix();
       trunks.setMatrixAt(i, this.dummy.matrix);
 
-      // Crown position approximate
-      const topX = x + Math.sin(leanZ) * -7.4 * s;
-      const topY = 7.45 * s;
-      const topZ = z + Math.sin(leanX) * 7.4 * s;
+      // Exact world-space crown tip transformed from the curved trunk endpoint
+      crownPos.set(trunkTip.x, trunkTip.y - 0.12, trunkTip.z).applyMatrix4(this.dummy.matrix);
 
       for (let f = 0; f < frondsPerPalm; f++) {
-        const fa = (f / frondsPerPalm) * Math.PI * 2 + rotY;
-        const droop = 0.34 + (f % 2) * 0.14;
-        this.dummy.position.set(topX, topY, topZ);
-        this.dummy.rotation.set(droop, fa, 0, 'YXZ');
-        this.dummy.scale.set(s * 0.95, s, s * (0.9 + (f % 2) * 0.18));
+        const fa = (f / frondsPerPalm) * Math.PI * 2 + rotY + (f % 2) * 0.12;
+        // Two-tier natural pitch variation (upper young crown + lower drooping outer ring)
+        const pitch = f % 2 === 0 ? -0.18 : 0.16;
+        const roll = (((f * 7 + i) % 5) - 2) * 0.05;
+        const lenScale = 0.88 + (f % 3) * 0.11;
+        this.dummy.position.copy(crownPos);
+        this.dummy.rotation.set(pitch, fa, roll, 'YXZ');
+        this.dummy.scale.set(s * 0.96, s, s * lenScale);
         this.dummy.updateMatrix();
         fronds.setMatrixAt(fIdx++, this.dummy.matrix);
       }

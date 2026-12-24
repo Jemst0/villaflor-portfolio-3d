@@ -149,8 +149,41 @@
       <button type="button" class="settings-action" id="btn-open-map">Full Campus Map <kbd>M</kbd></button>
       <button type="button" class="settings-action" id="btn-audio" aria-pressed="false">Audio SFX <span id="audio-state">ON</span></button>
       <button type="button" class="settings-action" id="settings-controls-toggle" aria-pressed="false">On-Screen Controls <span id="controls-state">OFF</span></button>
+      <button type="button" class="settings-action" id="btn-perf-hud" aria-pressed="false">Performance Stats <span id="perf-hud-state">OFF</span></button>
       <button type="button" class="settings-action" id="btn-reset">Reset Car &amp; Props <kbd>R</kbd></button>
       <button type="button" class="settings-action" id="btn-help">Controls Guide <kbd>?</kbd></button>
+    </div>
+  </aside>
+
+  <!-- Live Performance Diagnostics HUD (?perf=1 or Settings toggle) -->
+  <aside id="perf-hud" class="perf-hud" aria-label="Live performance diagnostics" aria-live="off" hidden>
+    <div class="perf-row">
+      <span class="perf-label">FPS</span>
+      <span id="perf-fps" class="perf-val perf-val--accent">—</span>
+    </div>
+    <div class="perf-row">
+      <span class="perf-label">Frame</span>
+      <span id="perf-frame" class="perf-val">—</span>
+    </div>
+    <div class="perf-row">
+      <span class="perf-label">Draws</span>
+      <span id="perf-draws" class="perf-val">—</span>
+    </div>
+    <div class="perf-row">
+      <span class="perf-label">Tris</span>
+      <span id="perf-tris" class="perf-val">—</span>
+    </div>
+    <div class="perf-row">
+      <span class="perf-label">Tex</span>
+      <span id="perf-tex" class="perf-val">—</span>
+    </div>
+    <div class="perf-row">
+      <span class="perf-label">Profile</span>
+      <span id="perf-profile" class="perf-val">—</span>
+    </div>
+    <div class="perf-row perf-row--gpu">
+      <span class="perf-label">GPU</span>
+      <span id="perf-gpu" class="perf-val perf-gpu">—</span>
     </div>
   </aside>
 

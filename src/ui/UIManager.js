@@ -19,10 +19,14 @@ export class UIManager {
     this.toastTimer = null;
     this.settingsOpen = false;
     this.drawerOpen = false;
+    this.perfHudVisible = false;
+    this.perfHudPushed = false;
+    this.perfPollTimer = null;
 
     this.cacheDom();
     this.populateAboutAndContact();
     this.initControlsVisibility();
+    this.initPerfHud();
     this.bindEvents();
   }
 
@@ -45,6 +49,16 @@ export class UIManager {
     this.settingsControlsToggle = document.getElementById('settings-controls-toggle');
     this.controlsState = document.getElementById('controls-state');
     this.btnControlsToggle = document.getElementById('btn-controls-toggle');
+    this.btnPerfHud = document.getElementById('btn-perf-hud');
+    this.perfHudState = document.getElementById('perf-hud-state');
+    this.perfHud = document.getElementById('perf-hud');
+    this.perfFps = document.getElementById('perf-fps');
+    this.perfFrame = document.getElementById('perf-frame');
+    this.perfDraws = document.getElementById('perf-draws');
+    this.perfTris = document.getElementById('perf-tris');
+    this.perfTex = document.getElementById('perf-tex');
+    this.perfProfile = document.getElementById('perf-profile');
+    this.perfGpu = document.getElementById('perf-gpu');
     this.btnReset = document.getElementById('btn-reset');
     this.btnHelp = document.getElementById('btn-help');
     this.btnOpenMap = document.getElementById('btn-open-map');
@@ -113,6 +127,88 @@ export class UIManager {
 
   toggleControlsHud() {
     this.setControlsVisible(!document.body.classList.contains('show-controls'), true);
+  }
+
+  initPerfHud() {
+    const enabled = new URLSearchParams(window.location.search).get('perf') === '1';
+    this.setPerfHudVisible(enabled, false);
+  }
+
+  setPerfHudVisible(visible, announce = true) {
+    const show = Boolean(visible);
+    this.perfHudVisible = show;
+    if (this.perfHud) this.perfHud.hidden = !show;
+    this.btnPerfHud?.setAttribute('aria-pressed', String(show));
+    if (this.perfHudState) this.perfHudState.textContent = show ? 'ON' : 'OFF';
+
+    if (show) {
+      if (window.__VILLAFLOR_STATS__) {
+        this.renderPerfStats(window.__VILLAFLOR_STATS__);
+      }
+      if (!this.perfHudPushed && !this.perfPollTimer) {
+        this.perfPollTimer = setInterval(() => {
+          if (this.perfHudVisible && window.__VILLAFLOR_STATS__) {
+            this.renderPerfStats(window.__VILLAFLOR_STATS__);
+          }
+        }, 400);
+      }
+    } else if (this.perfPollTimer) {
+      clearInterval(this.perfPollTimer);
+      this.perfPollTimer = null;
+    }
+
+    if (announce) {
+      this.showToast(show ? 'Performance stats enabled' : 'Performance stats hidden');
+    }
+  }
+
+  togglePerfHud() {
+    this.setPerfHudVisible(!this.perfHudVisible, true);
+  }
+
+  updatePerfHud(stats) {
+    if (!this.perfHudPushed) {
+      this.perfHudPushed = true;
+      if (this.perfPollTimer) {
+        clearInterval(this.perfPollTimer);
+        this.perfPollTimer = null;
+      }
+    }
+    if (!this.perfHud || !this.perfHudVisible || !stats) return;
+    this.renderPerfStats(stats);
+  }
+
+  renderPerfStats(stats) {
+    const setText = (el, val) => {
+      if (el && el.textContent !== val) el.textContent = val;
+    };
+    const fps = stats.fps != null ? String(Math.round(stats.fps)) : '—';
+    const frameRaw = stats.frameMs ?? stats.frame;
+    const frame = typeof frameRaw === 'number' ? `${frameRaw.toFixed(1)}ms` : '—';
+    const drawsRaw = stats.drawCalls ?? stats.draws;
+    const draws = drawsRaw != null ? String(drawsRaw) : '—';
+    const trisRaw = stats.triangles ?? stats.tris;
+    const tris = trisRaw == null
+      ? '—'
+      : trisRaw >= 1000
+        ? `${(trisRaw / 1000).toFixed(1)}k`
+        : String(trisRaw);
+    const texRaw = stats.textures ?? stats.tex;
+    const tex = texRaw != null ? String(texRaw) : '—';
+    const profileRaw = stats.quality ?? stats.profile;
+    const profile = profileRaw ? String(profileRaw).toUpperCase() : '—';
+    const gpu = stats.gpu ? String(stats.gpu) : '—';
+
+    setText(this.perfFps, fps);
+    setText(this.perfFrame, frame);
+    setText(this.perfDraws, draws);
+    setText(this.perfTris, tris);
+    setText(this.perfTex, tex);
+    setText(this.perfProfile, profile);
+    setText(this.perfGpu, gpu);
+    if (this.perfGpu && this.perfGpu.title !== gpu) {
+      this.perfGpu.title = gpu;
+    }
   }
 
   setLoading(percent, status) {
@@ -455,6 +551,7 @@ export class UIManager {
     });
     this.btnControlsToggle?.addEventListener('click', () => this.toggleControlsHud());
     this.settingsControlsToggle?.addEventListener('click', () => this.toggleControlsHud());
+    this.btnPerfHud?.addEventListener('click', () => this.togglePerfHud());
     this.btnReset?.addEventListener('click', () => {
       this.soundEngine.unlock();
       this.setSettingsOpen(false);

@@ -7,3 +7,6 @@ Thumbs.db
 npm-debug.log*
 .env
 .env.local
+.claude-flow/
+.swarm/
+.ruflo/

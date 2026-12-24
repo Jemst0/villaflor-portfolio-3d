@@ -36,7 +36,8 @@ async function bootstrap() {
     },
   });
 
-  if (!isWebGLAvailable()) {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('fallback') === '1' || !isWebGLAvailable()) {
     ui.showFallback();
     return;
   }
@@ -46,6 +47,7 @@ async function bootstrap() {
     onZoneChange: (zoneKey) => ui.setZoneCard(zoneKey),
     onTelemetry: (kmh, zoneLabel) => ui.updateTelemetry(kmh, zoneLabel),
     onLapUpdate: (state) => ui.updateLapHud(state),
+    onStats: (stats) => ui.updatePerfHud(stats),
     onQualityChange: (profile) => ui.syncQuality(profile.key),
     onMoodChange: (mood) => ui.syncMood(mood.key),
     onCameraChange: (mode) => ui.syncCameraMode(mode),
