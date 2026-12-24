@@ -2,120 +2,202 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0" />
   <title>Villaflor Studio 3D — Drive Through James G. Villaflor's Portfolio</title>
-  <meta name="description" content="Interactive 3D driving portfolio for James G. Villaflor: Visual Designer, Creative Lead, and Computer Engineering student. Drive through 43 verified graphic design works, leadership impact, and a physics playground." />
+  <meta name="description" content="Interactive 3D architectural creative campus for James G. Villaflor: Visual Designer, Creative Lead, and Computer Engineering student. Explore 43 verified graphic works, Creative Lab, Playground, Racing Track, and verified Impact record." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./src/styles/tokens.css" />
   <link rel="stylesheet" href="./src/styles/main.css" />
 </head>
 <body>
   <a class="skip-btn" id="skip-to-archive" href="./gallery.html">
-    Enter Museum Gallery (43 Works)
+    Skip to 2D Museum Gallery (43 Works)
   </a>
 
-  <canvas id="webgl-canvas" aria-label="Interactive 3D driving portfolio world for Villaflor Studio"></canvas>
+  <canvas id="webgl-canvas" aria-label="Interactive 3D architectural campus for Villaflor Studio"></canvas>
 
-  <!-- Loading Screen -->
+  <!-- Loading Screen (always offers direct 2D gallery access) -->
   <div id="loader" class="loader" role="status" aria-live="polite">
     <div class="loader-card">
       <div class="loader-mark" aria-hidden="true">JV</div>
-      <h1 class="loader-title">Villaflor Studio 3D</h1>
-      <p class="loader-sub">JAMES G. VILLAFLOR // INTERACTIVE PLAYGROUND</p>
+      <h1 class="loader-title">Villaflor Studio</h1>
+      <p class="loader-sub">James G. Villaflor &middot; Interactive 3D Campus</p>
       <div class="loader-track" aria-hidden="true">
         <div id="loader-bar" class="loader-bar"></div>
       </div>
-      <p id="loader-status" class="loader-status">Starting engine and laying studio floor…</p>
+      <p id="loader-status" class="loader-status">Preparing campus roads and lighting…</p>
+      <a class="loader-skip" href="./gallery.html">Enter 2D Museum Gallery directly →</a>
     </div>
   </div>
 
-  <!-- WebGL Error Fallback -->
+  <!-- WebGL Error / Disabled Full 2D Fallback -->
   <section id="webgl-fallback" class="fallback-screen" hidden aria-labelledby="fallback-title">
     <div class="fallback-card">
-      <h2 id="fallback-title" class="loader-title">3D View Couldn't Start</h2>
-      <p class="loader-sub">Your browser or graphics driver blocked WebGL. You can retry or jump straight into all 43 verified design works.</p>
+      <div class="loader-mark" aria-hidden="true">JV</div>
+      <h2 id="fallback-title" class="loader-title">Explore Villaflor Studio in 2D</h2>
+      <p class="loader-sub">WebGL is unavailable or was interrupted on this device. All 43 verified graphic works, leadership records, and contact details remain fully accessible below.</p>
       <div class="fallback-actions">
-        <button type="button" class="btn-primary" id="fallback-archive-btn">Browse All 43 Works</button>
-        <button type="button" class="btn-secondary" id="fallback-retry-btn">Retry 3D World</button>
+        <a class="btn-primary" href="./gallery.html">Browse All 43 Works</a>
+        <button type="button" class="btn-secondary" id="fallback-about-btn">About &amp; Impact</button>
+        <button type="button" class="btn-secondary" id="fallback-contact-btn">Contact</button>
+        <button type="button" class="btn-secondary" id="fallback-retry-btn">Retry 3D Campus</button>
       </div>
     </div>
   </section>
 
-  <!-- Top HUD Header -->
-  <header class="hud-header" aria-label="Portfolio navigation and controls">
-    <div class="hud-left">
-      <button type="button" class="brand-pill" data-warp="spawn" title="Return to Spawn Plaza">
-        <span class="brand-monogram" aria-hidden="true">JV</span>
-        <span class="brand-text">
-          <span class="brand-name">VILLAFLOR STUDIO</span>
-          <span class="brand-sub">3D PORTFOLIO // 2026</span>
-        </span>
-      </button>
+  <!-- Top Architectural Glass Header (04_ui.png & 09_mobile_ui.png) -->
+  <header class="hud-header" aria-label="Primary portfolio navigation">
+    <button type="button" class="brand-wordmark" data-warp="spawn" title="Return to Arrival Plaza">
+      <span class="brand-monogram" aria-hidden="true">JV</span>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-name">Villaflor Studio</span>
+    </button>
 
-      <nav class="zone-nav" aria-label="World zones quick warp">
-        <button type="button" class="zone-pill is-active" data-warp="spawn">Spawn</button>
-        <button type="button" class="zone-pill" data-warp="museum">Museum</button>
-        <button type="button" class="zone-pill" data-warp="lab">Lab</button>
-        <button type="button" class="zone-pill" data-warp="playground">Playground</button>
-        <button type="button" class="zone-pill" data-warp="track">Track</button>
-        <button type="button" class="zone-pill" data-warp="impact">Impact</button>
-        <button type="button" class="zone-pill" data-warp="contact">Contact</button>
-      </nav>
-    </div>
+    <nav class="primary-nav" aria-label="Main sections">
+      <button type="button" class="nav-link is-active" data-nav="explore">Explore</button>
+      <a class="nav-link" href="./gallery.html">Gallery</a>
+      <button type="button" class="nav-link" data-nav="about">About</button>
+      <button type="button" class="nav-link" data-nav="contact">Contact</button>
+    </nav>
 
     <div class="hud-right">
-      <button type="button" class="btn-icon" id="btn-audio" aria-pressed="false" title="Toggle engine & SFX audio" aria-label="Toggle audio">
-        <span id="audio-icon" aria-hidden="true">SFX</span>
+      <button type="button" class="glass-icon-btn" id="btn-settings" aria-expanded="false" aria-controls="settings-popover" title="Campus settings (lighting, camera, audio, map)" aria-label="Open settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
       </button>
-      <button type="button" class="btn-icon" id="btn-camera" aria-pressed="false" title="Switch Follow / Wide camera" aria-label="Toggle camera mode">
-        <span id="camera-label" aria-hidden="true">CAM</span>
-      </button>
-      <button type="button" class="btn-icon" id="btn-reset" title="Reset car and knocked props (R)" aria-label="Reset car and props">
-        R
-      </button>
-      <button type="button" class="btn-icon" id="btn-help" title="Controls & help (?)" aria-label="Controls and help">
-        ?
-      </button>
-      <button type="button" class="btn-primary" id="btn-archive">
-        <span>Gallery (43)</span>
+
+      <div class="quality-wrap">
+        <span class="quality-sep" aria-hidden="true"></span>
+        <label for="quality-select" class="sr-only">Graphics quality profile</label>
+        <select id="quality-select" class="quality-select" aria-label="Graphics quality profile">
+          <option value="low">Low</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="high">High</option>
+          <option value="cinematic">Cinematic</option>
+        </select>
+      </div>
+
+      <button type="button" class="glass-icon-btn mobile-menu-btn" id="btn-mobile-menu" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
       </button>
     </div>
   </header>
 
-  <!-- Test Track Lap Timer HUD (shown only during active lap) -->
+  <!-- Mobile Secondary Explore / Gallery Sub-Tabs (09_mobile_ui.png) -->
+  <nav class="mobile-subtabs" aria-label="Mode switch">
+    <span class="subtab is-active">Explore</span>
+    <a class="subtab" href="./gallery.html">Gallery</a>
+  </nav>
+
+  <!-- Mobile Navigation Drawer -->
+  <div id="mobile-drawer" class="mobile-drawer" hidden>
+    <a class="drawer-item" href="./gallery.html">Museum Gallery (43 Works)</a>
+    <button type="button" class="drawer-item" data-nav="about">About &amp; Impact</button>
+    <button type="button" class="drawer-item" data-nav="contact">Contact</button>
+    <button type="button" class="drawer-item" id="drawer-map-btn">Campus Map</button>
+    <div class="drawer-zones">
+      <button type="button" class="chip-btn" data-warp="spawn">Arrival</button>
+      <button type="button" class="chip-btn" data-warp="museum">Museum</button>
+      <button type="button" class="chip-btn" data-warp="lab">Lab</button>
+      <button type="button" class="chip-btn" data-warp="impact">Impact</button>
+      <button type="button" class="chip-btn" data-warp="playground">Playground</button>
+      <button type="button" class="chip-btn" data-warp="track">Track</button>
+    </div>
+  </div>
+
+  <!-- Settings Popover -->
+  <aside id="settings-popover" class="settings-popover" aria-label="Campus settings" hidden>
+    <div class="settings-group">
+      <span class="settings-label">Lighting Mood</span>
+      <div class="segmented" role="group" aria-label="Lighting mood">
+        <button type="button" class="seg-btn" data-mood="0">Day</button>
+        <button type="button" class="seg-btn is-active" data-mood="1">Sunset</button>
+        <button type="button" class="seg-btn" data-mood="2">Night</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <span class="settings-label">Camera View</span>
+      <div class="segmented" role="group" aria-label="Camera mode">
+        <button type="button" class="seg-btn is-active" data-cam="chase">Chase</button>
+        <button type="button" class="seg-btn" data-cam="hood">Hood</button>
+        <button type="button" class="seg-btn" data-cam="isometric">Overview</button>
+      </div>
+    </div>
+
+    <div class="settings-group settings-mobile-quality">
+      <label class="settings-label" for="quality-select-mobile">Graphics Quality</label>
+      <select id="quality-select-mobile" class="settings-select">
+        <option value="low">Low</option>
+        <option value="balanced" selected>Balanced</option>
+        <option value="high">High</option>
+        <option value="cinematic">Cinematic</option>
+      </select>
+    </div>
+
+    <div class="settings-actions">
+      <button type="button" class="settings-action" id="btn-open-map">Full Campus Map <kbd>M</kbd></button>
+      <button type="button" class="settings-action" id="btn-audio" aria-pressed="false">Audio SFX <span id="audio-state">ON</span></button>
+      <button type="button" class="settings-action" id="settings-controls-toggle" aria-pressed="false">On-Screen Controls <span id="controls-state">OFF</span></button>
+      <button type="button" class="settings-action" id="btn-reset">Reset Car &amp; Props <kbd>R</kbd></button>
+      <button type="button" class="settings-action" id="btn-help">Controls Guide <kbd>?</kbd></button>
+    </div>
+  </aside>
+
+  <!-- Racing Track Lap Timer HUD (shown only during active lap) -->
   <div id="lap-hud" class="lap-hud" hidden aria-live="off">
     <span class="lap-badge">LAP</span>
     <span id="lap-time" class="lap-time">0.00s</span>
     <span id="lap-gate" class="lap-gate">GATE 1 / 5</span>
   </div>
 
-  <!-- Contextual Trigger Prompt -->
+  <!-- Contextual Right-Hand Zone Preview Card (desktop, 04_ui.png) -->
+  <aside id="zone-card" class="zone-card" aria-label="Current campus zone preview" hidden>
+    <h2 id="zone-card-title" class="zone-card-title">Museum of Design</h2>
+    <div id="zone-card-media" class="zone-card-media">
+      <img id="zone-card-img" src="" alt="" loading="lazy" />
+    </div>
+    <p id="zone-card-desc" class="zone-card-desc"></p>
+    <button type="button" class="zone-card-cta" id="zone-card-cta">
+      <span id="zone-card-cta-label">Browse works</span>
+      <span aria-hidden="true">→</span>
+    </button>
+  </aside>
+
+  <!-- Floating Center Action Pill (04_ui.png & 09_mobile_ui.png) -->
   <div id="zone-prompt" class="zone-prompt" aria-live="polite">
     <button type="button" class="zone-prompt-btn" id="zone-prompt-btn">
-      <span class="prompt-badge" id="prompt-badge">OPEN</span>
-      <span class="prompt-copy">
-        <span class="prompt-title" id="prompt-title">Project Title</span>
-        <span class="prompt-hint" id="prompt-hint">Press ENTER or click to inspect</span>
-      </span>
+      <span class="prompt-icon" aria-hidden="true">→</span>
+      <span class="prompt-title" id="prompt-title">Enter Museum</span>
     </button>
   </div>
 
-  <!-- Optional Controls Visibility Toggle (hidden WASD / touch pad by default) -->
-  <button type="button" class="controls-toggle-btn" id="btn-controls-toggle" aria-pressed="false" title="Toggle optional WASD / touch controls">
-    <span class="controls-toggle-label-desktop">Controls (WASD)</span>
-    <span class="controls-toggle-label-mobile">Controls</span>
-  </button>
+  <!-- Bottom-Left Subtle Control Hints & Optional Controls Toggle (04_ui.png) -->
+  <div class="bottom-left-hud">
+    <div class="key-hints" aria-hidden="true">
+      <div class="hint-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Drive / Click ground</span></div>
+      <div class="hint-row"><kbd>E</kbd><span>Inspect</span><kbd>C</kbd><span>Camera</span><kbd>M</kbd><span>Map</span></div>
+    </div>
+    <button type="button" class="controls-toggle-btn" id="btn-controls-toggle" aria-pressed="false" title="Show or hide optional on-screen controls">
+      <span class="controls-label-desktop">Controls</span>
+      <span class="controls-label-mobile">Pad</span>
+    </button>
+  </div>
 
-  <!-- Desktop Keycap HUD (hidden by default; shown when body.show-controls) -->
-  <aside class="key-hud" aria-label="Keyboard driving controls">
+  <!-- Optional Full Desktop Keycap HUD (shown when body.show-controls) -->
+  <aside class="key-hud" aria-label="On-screen keyboard controls">
     <div class="key-cluster">
-      <div class="key-row">
-        <span class="keycap" data-key="KeyW">W</span>
-      </div>
+      <div class="key-row"><span class="keycap" data-key="KeyW">W</span></div>
       <div class="key-row">
         <span class="keycap" data-key="KeyA">A</span>
         <span class="keycap" data-key="KeyS">S</span>
@@ -123,43 +205,79 @@
       </div>
     </div>
     <div class="key-meta">
-      <span class="keycap" data-key="ShiftLeft">SHIFT</span>
-      <span class="key-label">Boost</span>
-      <span class="keycap" data-key="Space">SPC</span>
-      <span class="key-label">Brake</span>
-      <span class="keycap" data-key="KeyH">H</span>
-      <span class="key-label">Horn</span>
-      <span class="keycap" data-key="KeyR">R</span>
-      <span class="key-label">Reset</span>
+      <span class="keycap" data-key="ShiftLeft">SHIFT</span><span class="key-label">Boost</span>
+      <span class="keycap" data-key="Space">SPC</span><span class="key-label">Drift</span>
+      <span class="keycap" data-key="KeyL">L</span><span class="key-label">Mood</span>
+      <span class="keycap" data-key="KeyR">R</span><span class="key-label">Reset</span>
     </div>
   </aside>
 
-  <!-- Mini-map & Speedometer -->
-  <aside class="minimap-panel" aria-label="World minimap and speed">
-    <canvas id="minimap" width="264" height="264" aria-label="Mini-map of portfolio zones"></canvas>
-    <div class="speed-row">
-      <span id="current-zone" class="speed-zone">Spawn</span>
-      <span>
+  <!-- Bottom-Right Curved-Arc Speedometer + Clickable Circular Minimap (04_ui.png) -->
+  <aside class="telemetry-cluster" aria-label="Vehicle speed and campus minimap">
+    <div class="speed-gauge" aria-label="Current speed">
+      <svg class="speed-arc" viewBox="0 0 88 88" aria-hidden="true">
+        <circle class="arc-track" cx="44" cy="44" r="36" stroke-dasharray="165 226" stroke-dashoffset="0" transform="rotate(140 44 44)"></circle>
+        <circle id="speed-arc-fill" class="arc-fill" cx="44" cy="44" r="36" stroke-dasharray="165 226" stroke-dashoffset="165" transform="rotate(140 44 44)"></circle>
+      </svg>
+      <div class="speed-readout">
         <span id="speed-value" class="speed-val">0</span>
-        <span class="speed-unit">KM/H</span>
-      </span>
+        <span class="speed-unit">km/h</span>
+      </div>
+    </div>
+    <span class="telemetry-sep" aria-hidden="true"></span>
+    <div class="minimap-wrap">
+      <button type="button" class="minimap-btn" id="btn-minimap" title="Open Full Campus Map (M)" aria-label="Open full campus map">
+        <canvas id="minimap" width="240" height="240"></canvas>
+      </button>
+      <span id="current-zone" class="minimap-zone">Arrival Plaza</span>
     </div>
   </aside>
 
-  <!-- Mobile Touch Controls -->
+  <!-- Optional Mobile Touch Pedals (hidden by default; shown when body.show-controls) -->
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls">
     <div class="touch-group">
-      <button type="button" class="touch-btn" data-touch="left" aria-label="Steer left">←</button>
-      <button type="button" class="touch-btn" data-touch="right" aria-label="Steer right">→</button>
+      <button type="button" class="touch-btn touch-circle" data-touch="left" aria-label="Steer left">‹</button>
+      <button type="button" class="touch-btn touch-circle" data-touch="right" aria-label="Steer right">›</button>
     </div>
     <div class="touch-group">
-      <button type="button" class="touch-btn" data-touch="backward" aria-label="Reverse">REV</button>
-      <button type="button" class="touch-btn touch-btn--boost" data-touch="boost" aria-label="Boost">NITRO</button>
-      <button type="button" class="touch-btn touch-btn--gas" data-touch="forward" aria-label="Accelerate">GAS</button>
+      <button type="button" class="touch-btn touch-pedal" data-touch="backward" aria-label="Reverse or brake">REV</button>
+      <button type="button" class="touch-btn touch-pedal touch-btn--gas" data-touch="forward" aria-label="Accelerate">GAS</button>
     </div>
   </div>
 
-  <!-- Project Lightbox Modal -->
+  <!-- Full-Campus Top-Down Map Modal (M / Minimap click) -->
+  <div id="map-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="map-modal-title" hidden>
+    <div class="modal-dialog modal-dialog--wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="map-modal-title" class="modal-title">Campus Masterplan</h2>
+          <p class="modal-subtitle">North-up interactive overview &middot; Click any road or zone pill to jump there</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="map-modal" aria-label="Close campus map">✕</button>
+      </div>
+      <div class="modal-body map-modal-body">
+        <canvas id="full-map-canvas" width="760" height="520" class="full-map-canvas" aria-label="Interactive top-down campus map"></canvas>
+        <div class="map-footer">
+          <div class="map-legend">
+            <span><i class="leg-swatch leg-road"></i>Campus road</span>
+            <span><i class="leg-swatch leg-path"></i>Pedestrian path</span>
+            <span><i class="leg-swatch leg-track"></i>Racing circuit</span>
+          </div>
+          <div class="map-warps">
+            <button type="button" class="btn-secondary btn-sm" data-warp="spawn">Arrival</button>
+            <button type="button" class="btn-secondary btn-sm" data-warp="plaza">Central Plaza</button>
+            <button type="button" class="btn-secondary btn-sm" data-warp="museum">Museum</button>
+            <button type="button" class="btn-secondary btn-sm" data-warp="lab">Creative Lab</button>
+            <button type="button" class="btn-secondary btn-sm" data-warp="impact">Impact</button>
+            <button type="button" class="btn-secondary btn-sm" data-warp="playground">Playground</button>
+            <button type="button" class="btn-secondary btn-sm" data-warp="track">Racing Track</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Project Lightbox Modal (when clicking an interior museum artwork) -->
   <div id="project-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="project-modal-title" hidden>
     <div class="modal-dialog">
       <div class="modal-header">
@@ -178,27 +296,15 @@
             <span id="project-modal-tag" class="project-tag">Tag</span>
             <p id="project-modal-event" class="project-event">Event Name</p>
             <dl class="meta-list">
-              <div class="meta-row">
-                <dt>Organization</dt>
-                <dd id="project-modal-org">—</dd>
-              </div>
-              <div class="meta-row">
-                <dt>Category</dt>
-                <dd id="project-modal-category">—</dd>
-              </div>
-              <div class="meta-row">
-                <dt>Role</dt>
-                <dd id="project-modal-role">—</dd>
-              </div>
-              <div class="meta-row">
-                <dt>Year</dt>
-                <dd id="project-modal-year">—</dd>
-              </div>
+              <div class="meta-row"><dt>Organization</dt><dd id="project-modal-org">—</dd></div>
+              <div class="meta-row"><dt>Category</dt><dd id="project-modal-category">—</dd></div>
+              <div class="meta-row"><dt>Role</dt><dd id="project-modal-role">—</dd></div>
+              <div class="meta-row"><dt>Year</dt><dd id="project-modal-year">—</dd></div>
             </dl>
             <p id="project-modal-desc" class="project-desc"></p>
             <div class="project-nav">
               <button type="button" class="btn-secondary" id="project-prev-btn">← Prev</button>
-              <button type="button" class="btn-secondary" id="project-archive-btn">All 43 Works</button>
+              <a class="btn-secondary" href="./gallery.html">Full Gallery</a>
               <button type="button" class="btn-primary" id="project-next-btn">Next →</button>
             </div>
           </div>
@@ -207,41 +313,13 @@
     </div>
   </div>
 
-  <!-- All 43 Works Archive Modal -->
-  <div id="archive-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="archive-modal-title" hidden>
-    <div class="modal-dialog modal-dialog--wide">
-      <div class="modal-header">
-        <div>
-          <h2 id="archive-modal-title" class="modal-title">Full Design Archive</h2>
-          <p id="archive-count" class="modal-subtitle">Showing 43 of 43 verified projects</p>
-        </div>
-        <button type="button" class="btn-icon" data-close-modal="archive-modal" aria-label="Close archive">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="archive-controls">
-          <div class="search-field">
-            <label for="archive-search">Search projects by title, event, organization, or role</label>
-            <input type="search" id="archive-search" class="search-input" placeholder="e.g. ISKONVENTION, MITSA, Tanglaw, GIS…" autocomplete="off" />
-          </div>
-          <div class="filter-tabs" role="tablist" aria-label="Filter by category" id="archive-tabs"></div>
-        </div>
-        <div id="archive-grid" class="archive-grid"></div>
-        <div id="archive-empty" class="empty-state" hidden>
-          <h3>No matching works found</h3>
-          <p>Try another keyword or reset the category filter to view all 43 verified projects.</p>
-          <button type="button" class="btn-primary" id="archive-clear-btn">Clear Filters</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- About, Leadership & Impact Modal -->
+  <!-- About, Leadership & Verified Impact Modal -->
   <div id="about-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="about-modal-title" hidden>
     <div class="modal-dialog modal-dialog--wide">
       <div class="modal-header">
         <div>
-          <h2 id="about-modal-title" class="modal-title">About & Verified Impact</h2>
-          <p class="modal-subtitle">James G. Villaflor — Computer Engineering × Creative Lead</p>
+          <h2 id="about-modal-title" class="modal-title">About &amp; Verified Impact</h2>
+          <p class="modal-subtitle">James G. Villaflor — Computer Engineering &times; Creative Lead</p>
         </div>
         <button type="button" class="btn-icon" data-close-modal="about-modal" aria-label="Close about modal">✕</button>
       </div>
@@ -249,29 +327,27 @@
         <div class="about-hero">
           <img id="about-portrait" class="about-portrait" src="" alt="Formal portrait of James G. Villaflor" />
           <div>
-            <span class="project-tag">Villaflor Studio • Lipa City, PH</span>
+            <span class="project-tag">Villaflor Studio &middot; Lipa City, PH</span>
             <h3 id="about-headline" class="modal-title" style="font-size: 1.5rem; margin-bottom: var(--space-3);"></h3>
-            <p id="about-tagline" class="project-desc" style="color: var(--text-cobalt); font-weight: 600;"></p>
+            <p id="about-tagline" class="project-desc" style="color: var(--text-accent); font-weight: 600;"></p>
             <p class="project-desc">
               I'm a Computer Engineering student at Batangas State University (The National Engineering University) and creative-media leader with 3+ years turning complex ideas into scalable visual systems—from flagship convention identities and commemorative art to fundraising merchandise that raised over ₱47,000.
             </p>
             <div style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
               <button type="button" class="btn-primary" id="about-copy-email">Copy Email</button>
-              <a class="btn-secondary" href="mailto:villaflorjames1468@gmail.com">Send Email</a>
+              <a class="btn-secondary" href="./gallery.html">Open Gallery (43)</a>
               <a class="btn-secondary" href="https://www.linkedin.com/in/james-villaflor-334805319/" target="_blank" rel="noopener">LinkedIn ↗</a>
             </div>
           </div>
         </div>
-
         <div id="about-metrics" class="metrics-grid"></div>
-
         <div class="about-split">
           <div>
-            <h3 class="modal-title" style="margin-bottom: var(--space-4);">Executive Governance & Creative Direction</h3>
+            <h3 class="modal-title" style="margin-bottom: var(--space-4);">Executive Governance &amp; Creative Direction</h3>
             <ol id="about-timeline" class="timeline-list"></ol>
           </div>
           <div>
-            <h3 class="modal-title" style="margin-bottom: var(--space-4);">Awards & Honors</h3>
+            <h3 class="modal-title" style="margin-bottom: var(--space-4);">Awards &amp; Honors</h3>
             <div id="about-awards" class="award-stack"></div>
           </div>
         </div>
@@ -279,36 +355,57 @@
     </div>
   </div>
 
-  <!-- Controls & Help Modal -->
+  <!-- Contact Modal -->
+  <div id="contact-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title" hidden>
+    <div class="modal-dialog modal-dialog--narrow">
+      <div class="modal-header">
+        <div>
+          <h2 id="contact-modal-title" class="modal-title">Contact Villaflor Studio</h2>
+          <p class="modal-subtitle">Open for visual design, brand systems &amp; creative engineering</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="contact-modal" aria-label="Close contact modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <dl class="meta-list">
+          <div class="meta-row"><dt>Email</dt><dd id="contact-email-val">villaflorjames1468@gmail.com</dd></div>
+          <div class="meta-row"><dt>Phone</dt><dd id="contact-phone-val">+63 994 466 4863</dd></div>
+          <div class="meta-row"><dt>Location</dt><dd id="contact-loc-val">Lipa City, Batangas, PH</dd></div>
+        </dl>
+        <div class="fallback-actions" style="justify-content: flex-start; margin-top: var(--space-4);">
+          <button type="button" class="btn-primary" id="contact-copy-email">Copy Email</button>
+          <a class="btn-secondary" href="mailto:villaflorjames1468@gmail.com">Send Email</a>
+          <a class="btn-secondary" href="https://www.linkedin.com/in/james-villaflor-334805319/" target="_blank" rel="noopener">LinkedIn ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls & Guide Modal -->
   <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-modal-title" hidden>
     <div class="modal-dialog modal-dialog--narrow">
       <div class="modal-header">
         <div>
-          <h2 id="help-modal-title" class="modal-title">Controls & Guide</h2>
-          <p class="modal-subtitle">Drive around Villaflor Studio 3D</p>
+          <h2 id="help-modal-title" class="modal-title">Campus Guide &amp; Controls</h2>
+          <p class="modal-subtitle">Navigate Villaflor Studio 3D comfortably</p>
         </div>
-        <button type="button" class="btn-icon" data-close-modal="help-modal" aria-label="Close help modal">✕</button>
+        <button type="button" class="btn-icon" data-close-modal="help-modal" aria-label="Close guide modal">✕</button>
       </div>
       <div class="modal-body">
         <div class="help-grid">
-          <span class="keycap">CLICK</span><span>Click, right-click, or tap ground to drive there (Dota / LoL style)</span>
-          <span class="keycap">DRAG</span><span>Hold and drag pointer/finger to steer continuously</span>
-          <span class="keycap">2× CLICK</span><span>Double-click or Shift+Click for nitro boost toward target</span>
-          <span class="keycap">W A S D</span><span>Optional keyboard driving (overrides click-to-move)</span>
-          <span class="keycap">SPACE</span><span>Handbrake / drift (hold while turning for skid marks)</span>
-          <span class="keycap">ENTER</span><span>Open the highlighted project or zone pad</span>
-          <span class="keycap">L</span><span>Cycle lighting mood (Day / Sunset / Night)</span>
-          <span class="keycap">H</span><span>Honk horn</span>
-          <span class="keycap">R</span><span>Reset car and restore letters, dominoes, pins &amp; crates</span>
-          <span class="keycap">ESC</span><span>Close any open modal</span>
-        </div>
-        <div style="margin-top: var(--space-4);">
-          <button type="button" class="btn-secondary" id="modal-controls-toggle" aria-pressed="false" style="width: 100%;">
-            Show On-Screen Controls (WASD / Mobile Pad)
-          </button>
+          <kbd>CLICK</kbd><span>Click, right-click, or tap ground to drive there</span>
+          <kbd>DRAG</kbd><span>Hold and drag to steer continuously</span>
+          <kbd>2× CLICK</kbd><span>Double-click or Shift+Click for boost</span>
+          <kbd>W A S D</kbd><span>Keyboard driving (Arrow keys supported)</span>
+          <kbd>SPACE</kbd><span>Handbrake / controlled drift</span>
+          <kbd>E / ENTER</kbd><span>Interact with active zone or enter Museum</span>
+          <kbd>C</kbd><span>Cycle camera (Chase / Hood / Overview)</span>
+          <kbd>L</kbd><span>Cycle lighting mood (Day / Sunset / Night)</span>
+          <kbd>M</kbd><span>Toggle Full Campus Top-Down Map</span>
+          <kbd>R</kbd><span>Reset coupe and playground physics props</span>
+          <kbd>H</kbd><span>Horn</span>
         </div>
         <div class="help-note">
-          <strong>Museum of Design:</strong> Click or drive straight North down the limestone promenade and <strong>enter the light-filled doorway</strong> to open the full curated gallery of all 43 graphic designs.
+          <strong>Direct Portfolio Access:</strong> Use <strong>Gallery</strong> in the top bar at any time—or drive straight north into the glowing entrance of the <strong>Museum of Design</strong>.
         </div>
       </div>
     </div>
